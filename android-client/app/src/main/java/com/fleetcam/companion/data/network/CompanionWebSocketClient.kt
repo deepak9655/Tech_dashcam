@@ -240,8 +240,10 @@ class CompanionWebSocketClient(
             return@suspendCancellableCoroutine
         }
         val id = UUID.randomUUID().toString()
+        // The continuation's value type is Result<JsonObject>, so every resume
+        // wraps once. The awaited value is then the Result itself.
         pending[id] = { result ->
-            if (cont.isActive) cont.resumeWith(result)
+            if (cont.isActive) cont.resumeWith(Result.success(result))
         }
         val envelope = buildJsonObject {
             put("type", "command")

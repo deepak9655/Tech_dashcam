@@ -120,8 +120,9 @@ fun TelemetryMapScreen(viewModel: TrackViewModel = koinViewModel()) {
                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
             )
 
-            // Alarm toast
-            AnimatedVisibility(
+            // Alarm toast. Note the explicit `this.` scope: inside Box we need
+            // the BoxScope overload, not ColumnScope's.
+            androidx.compose.animation.AnimatedVisibility(
                 visible = state.latestAlarm != null,
                 modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
             ) {
@@ -200,7 +201,7 @@ private fun TelemetryPanel(state: TrackUiState) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard("Speed", loc?.let { "%.1f".format(Locale.US, it.speedKmh) } ?: "—", "km/h", Modifier.weight(1f))
-                MetricCard("Heading", loc?.let { "${it.heading}°" } ?: "—", compass(it?.heading), Modifier.weight(1f))
+                MetricCard("Heading", loc?.let { "${it.heading}°" } ?: "—", compass(loc?.heading), Modifier.weight(1f))
                 MetricCard("Altitude", loc?.let { "${it.altitude}" } ?: "—", "m", Modifier.weight(1f))
             }
             if (loc != null && loc.alarmFlags.active().isNotEmpty()) {

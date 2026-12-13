@@ -271,8 +271,8 @@ private fun TimelineBar(
                             val s = runCatching { Instant.parse(it.startTime).toEpochMilli() }.getOrDefault(0)
                             val e = runCatching { Instant.parse(it.endTime).toEpochMilli() }.getOrDefault(0)
                             t in s..e
-                        } ?: clips.minByOrNull {
-                            kotlin.math.abs(runCatching { Instant.parse(it.startTime).toEpochMilli() }.getOrDefault(0) - t)
+                        } ?: clips.minByOrNull { c ->
+                            kotlin.math.abs(runCatching { Instant.parse(c.startTime).toEpochMilli() }.getOrDefault(0) - t)
                         }
                         hit?.let(onSelect)
                     }
