@@ -45,16 +45,41 @@ jobs:
         run: npm ci
 
       - name: Typecheck (strict, unused symbols are errors)
-        run: npx tsc -p tsconfig.json --noEmit --noUnusedLocals
+        shell: bash
+        run: |
+          set -o pipefail
+          npx tsc -p tsconfig.json --noEmit --noUnusedLocals 2>&1 | tee tsc.log
 
       - name: Compile to dist/
         run: npm run build
 
       - name: Unit tests
-        run: npm test
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee unit.log
 
       - name: End-to-end test (real sockets, bundled T98 simulator)
-        run: npm run smoke
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run smoke 2>&1 | tee smoke.log
+
+      # Output is captured to files above and echoed here as annotations, so a
+      # failure is diagnosable straight from the check run without downloading
+      # the log archive.
+      - name: Explain failure
+        if: failure()
+        shell: bash
+        run: |
+          for f in tsc.log unit.log smoke.log; do
+            [ -s "$f" ] || continue
+            echo "::group::tail of $f"
+            tail -40 "$f"
+            echo "::endgroup::"
+            { echo "=== $f ==="; grep -E "not ok|error|Error|Assertion|expected|actual|throw|at " "$f" | head -25 || true; } \
+              | sed ':a;N;$!ba;s/\n/%0A/g;s/\r//g' | cut -c1-9000 | sed 's/^/::error title=tail of '"$f"'::/'
+          done
 
   android:
     name: Android client
@@ -79,14 +104,35 @@ jobs:
       # No local.properties needed: the Android SDK is preinstalled on the runner
       # and located through ANDROID_HOME / ANDROID_SDK_ROOT.
       - name: Compile + unit tests (debug)
-        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest 2>&1 | tee gradle.log
 
       - name: Assemble a debug APK
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+        if: success()
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace assembleDebug 2>&1 | tee -a gradle.log
 
       - name: Lint (report only — doesn't fail the build)
+        if: success()
         continue-on-error: true
-        run: ./gradlew --no-daemon lintDebug
+        shell: bash
+        run: ./gradlew --no-daemon lintDebug 2>&1 | tee -a gradle.log
+
+      - name: Explain failure
+        if: failure()
+        shell: bash
+        run: |
+          [ -s gradle.log ] || exit 0
+          echo "::group::Kotlin/Gradle errors"
+          grep -E "^e: |^w: .*(Unresolved|unresolved)|FAILURE|What went wrong|Could not (resolve|find|compile)|error:" gradle.log | head -60
+          echo "::endgroup::"
+          grep -E "^e: |Unresolved reference|Cannot access|Type mismatch|FAILURE:|> Task .* FAILED|Could not (resolve|find)" gradle.log \
+            | head -30 | sed ':a;N;$!ba;s/\n/%0A/g;s/\r//g' | cut -c1-9000 \
+            | sed 's/^/::error title=Android compile error::/'
 
       - name: Upload unit test report
         if: always()
@@ -94,7 +140,7 @@ jobs:
         with:
           name: android-test-report
           path: android-client/app/build/reports/tests/testDebugUnitTest
-          if-no-files-found: warn
+          if-no-files-found: ignore
           retention-days: 7
 
       - name: Upload debug APK
