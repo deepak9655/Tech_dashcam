@@ -184,7 +184,9 @@ class WhepPlayer(
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         }
-        val pc = factory!!.createPeerConnection(config, object : PeerConnection.Observer {
+        // createPeerConnection is nullable in the WebRTC API; treat a null as a
+        // fatal setup error rather than letting `pc.` calls fail to compile.
+        val pc: PeerConnection = factory?.createPeerConnection(config, object : PeerConnection.Observer {
             override fun onIceCandidate(candidate: IceCandidate) {
                 // MediaMTX does not trickle ICE; candidates ride in the offer.
             }
@@ -207,7 +209,10 @@ class WhepPlayer(
             override fun onRemoveStream(stream: MediaStream?) = Unit
             override fun onDataChannel(channel: org.webrtc.DataChannel?) = Unit
             override fun onRenegotiationNeeded() = Unit
-        })
+        }) ?: run {
+            onError?.invoke("Could not create the WebRTC peer connection")
+            return
+        }
         peerConnection = pc
 
         // RECV_ONLY transceivers must exist before the offer, otherwise the SDP
@@ -215,15 +220,26 @@ class WhepPlayer(
         val recvOnly = RtpTransceiver.RtpTransceiverInit(
             RtpTransceiver.RtpTransceiverDirection.RECV_ONLY,
         )
-        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvOnly)
-        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvOnly)
+        // `pc` is captured by the offer callback below, so keep a non-null local
+        // of the assigned value instead of reading the nullable property back.
+        val conn: PeerConnection = pc
+        conn.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvOnly)
+        conn.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvOnly)
 
-        pc.createOffer(object : SdpObserverAdapter() {
-            override fun onCreateSuccess(desc: SessionDescription) {
-                peerConnection?.setLocalDescription(SdpObserverAdapter(), desc)
-                waitForIceThenPost(endpoint.whep(channel), pc)
+        conn.createOffer(object : SdpObserverAdapter() {
+            // SdpObserver declares nullable parameters; the overrides must match.
+            override fun onCreateSuccess(desc: SessionDescription?) {
+                if (desc == null) {
+                    onError?.invoke("Offer failed: empty SDP")
+                    return
+                }
+                conn.setLocalDescription(SdpObserverAdapter(), desc)
+                waitForIceThenPost(endpoint.whep(channel), conn)
             }
-            override fun onCreateFailure(error: String?) = onError?.invoke("Offer failed: $error")
+
+            override fun onCreateFailure(error: String?) {
+                onError?.invoke("Offer failed: $error")
+            }
         }, MediaConstraints())
     }
 

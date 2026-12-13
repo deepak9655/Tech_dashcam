@@ -99,7 +99,7 @@ fun DualCameraScreen(
     }
 
     // (Re)attach streams when the endpoint, quality or streaming flag changes.
-    LaunchedEffect(endpoint?.host, state.quality, state.requested)
+    LaunchedEffect(endpoint?.host, state.quality, state.requested) {
         val ep = endpoint ?: return@LaunchedEffect
         if (!state.requested) {
             frontPlayer.stop()

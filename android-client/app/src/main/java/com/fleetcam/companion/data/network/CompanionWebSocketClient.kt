@@ -233,7 +233,7 @@ class CompanionWebSocketClient(
         action: String,
         payload: Map<String, Any?> = emptyMap(),
         timeoutMs: Long = 10_000,
-    ): Result<JsonObject> = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+    ): Result<JsonObject> = kotlinx.coroutines.suspendCancellableCoroutine<JsonObject> { cont ->
         val ws = socket
         if (ws == null || _state.value != State.CONNECTED) {
             cont.resumeWith(Result.failure(IllegalStateException("Gateway not connected")))
