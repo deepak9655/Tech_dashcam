@@ -1,0 +1,116 @@
+name: CI
+
+# Two independently valuable jobs:
+#   gateway — typecheck, unit tests and the end-to-end socket test on the
+#             platforms the PC companion actually ships to.
+#   android — compile the Kotlin/Compose client against a real JDK + Android SDK,
+#             which cannot be done in the dev sandbox.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gateway:
+    name: Gateway (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The companion is a Windows product; Linux keeps the feedback loop fast
+        # and proves the server has no platform assumptions.
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: pc-companion
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: pc-companion/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (strict, unused symbols are errors)
+        run: npx tsc -p tsconfig.json --noEmit --noUnusedLocals
+
+      - name: Compile to dist/
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      - name: End-to-end test (real sockets, bundled T98 simulator)
+        run: npm run smoke
+
+  android:
+    name: Android client
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-client
+    steps:
+      - uses: actions/checkout@v4
+
+      # JDK 17 is what compileOptions/kotlinOptions target in app/build.gradle.kts.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Make the wrapper executable
+        run: chmod +x ./gradlew
+
+      # No local.properties needed: the Android SDK is preinstalled on the runner
+      # and located through ANDROID_HOME / ANDROID_SDK_ROOT.
+      - name: Compile + unit tests (debug)
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
+
+      - name: Assemble a debug APK
+        run: ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Lint (report only — doesn't fail the build)
+        continue-on-error: true
+        run: ./gradlew --no-daemon lintDebug
+
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-report
+          path: android-client/app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fleetcam-debug-apk
+          path: android-client/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: android-client/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 7
