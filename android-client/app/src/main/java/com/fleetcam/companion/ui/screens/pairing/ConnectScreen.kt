@@ -92,7 +92,7 @@ fun ConnectScreen(
             }
         }
         Text(
-            "Same Wi-Fi or phone hotspot · ${'_fleetcam._tcp'}",
+            "Same Wi-Fi or phone hotspot · ${"_fleetcam._tcp"}",
             style = MaterialTheme.typography.bodySmall,
             color = FleetStatus.muted,
             fontFamily = FontFamily.Monospace,

@@ -71,8 +71,9 @@ fun TelemetryMapScreen(viewModel: TrackViewModel = koinViewModel()) {
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
             controller.setZoom(17.0)
-            // OSM usage policy: identify the app.
-            setUserAgentValue(context.packageName)
+            // OSM usage policy: identify the app. This is global osmdroid
+            // config, not a MapView method.
+            org.osmdroid.config.Configuration.getInstance().userAgentValue = context.packageName
             val provider = GpsMyLocationProvider(context)
             provider.locationSources.clear() // we only show the vehicle, not the phone
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
@@ -121,7 +122,7 @@ fun TelemetryMapScreen(viewModel: TrackViewModel = koinViewModel()) {
 
             // Alarm toast
             AnimatedVisibility(
-                state.latestAlarm != null,
+                visible = state.latestAlarm != null,
                 modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
             ) {
                 val alarm = state.latestAlarm
@@ -247,6 +248,3 @@ private fun compass(heading: Int?): String {
     val dirs = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
     return dirs[((h % 360) / 45).coerceIn(0, 7)]
 }
-
-@Suppress("unused")
-private val backgroundRef = Modifier.background

@@ -72,11 +72,18 @@ private val LightColors = lightColorScheme(
     error = Color(0xFFDC2626),
 )
 
-val FleetStatus = object {
-    val ok = Ok
-    val warn = Warn
-    val bad = Bad
-    val muted = TextMuted
+/**
+ * Semantic status colours for badges, LEDs and severity text.
+ *
+ * This must be a named object, not `val FleetStatus = object { ... }`: an
+ * anonymous object type cannot be exposed from a public property, and its
+ * members then fail to resolve at every call site (`FleetStatus.ok` etc.).
+ */
+object FleetStatus {
+    val ok: Color = Ok
+    val warn: Color = Warn
+    val bad: Color = Bad
+    val muted: Color = TextMuted
 }
 
 private val FleetTypography = Typography(
