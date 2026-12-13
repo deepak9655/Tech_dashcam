@@ -127,6 +127,26 @@ jobs:
         shell: bash
         run: |
           [ -s gradle.log ] || { echo "::error title=Gradle::no output captured"; exit 0; }
+
+          # Unit-test failures: JUnit XML is the authoritative record, and the
+          # Gradle console only prints "There were N failing tests".
+          if compgen -G "app/build/test-results/testDebugUnitTest/*.xml" > /dev/null; then
+            grep -h "<testsuite " app/build/test-results/testDebugUnitTest/*.xml | head -20 || true
+            python3 - <<'PYEOF' > test-failures.txt || true
+          import glob, xml.etree.ElementTree as ET
+          out = []
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              root = ET.parse(path).getroot()
+              for case in root.iter("testcase"):
+                  for bad in list(case.findall("failure")) + list(case.findall("error")):
+                      name = f"{case.get('classname','?')}.{case.get('name','?')}"
+                      msg = (bad.get("message") or "").strip().splitlines()
+                      out.append(f"{name}%0A  {msg[0][:300] if msg else 'no message'}")
+          print("%0A".join(out[:15]))
+          PYEOF
+            echo "::error title=failed Android unit tests::$(cat test-failures.txt)"
+          fi
+
           echo "::group::Kotlin compiler errors"
           grep -E "^e: " gradle.log | head -40 || true
           echo "::endgroup::"
