@@ -83,19 +83,30 @@ let the phone find the PC over mDNS and tap **Connect**. Then press **Start stre
 ## Verification
 
 ```
-pc-companion:  npm test        23 protocol unit tests
-               npm run smoke   33 end-to-end checks against live sockets
-android-client: ./gradlew testDebugUnitTest   11 codec/QR/SMS tests
+pc-companion:   npm test                      23 protocol unit tests
+                npm run smoke                 33 end-to-end checks (live sockets)
+android-client: ./gradlew testDebugUnitTest   10 codec/QR/SMS tests
 ```
 
 The end-to-end test boots the real gateway on ephemeral ports, drives it with the
 bundled T98 simulator over TCP, and asserts registration → auth → telemetry →
 parameters → 1078 demux → resource list → playback → WebSocket commands → offline.
 
-> The gateway suites above were executed in this workspace. The Android suite
-> could not be run here (no JDK or Android SDK), so treat its count as the
-> written intent, not an observed result — run `./gradlew testDebugUnitTest`
-> once in Android Studio to confirm.
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+| Job | What it proves |
+|---|---|
+| Gateway (ubuntu-latest) | typecheck, `dist/` build, unit tests, e2e |
+| Gateway (windows-latest) | the same on the actual shipping platform |
+| Android client | JDK 17 + Android SDK: `testDebugUnitTest`, `assembleDebug`, `lintDebug` |
+
+All three are green. The Android job publishes a **debug APK** as a build
+artifact, so the client can be installed on a phone straight from a CI run —
+no local Android Studio needed.
+
+[![CI](https://github.com/deepak9655/Tech_dashcam/actions/workflows/ci.yml/badge.svg)](https://github.com/deepak9655/Tech_dashcam/actions/workflows/ci.yml)
 
 ## Repository layout
 

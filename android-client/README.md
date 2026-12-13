@@ -27,6 +27,20 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 * Debug builds get the `.debug` application-id suffix, so they install beside a
   release build.
 
+The Gradle wrapper is committed, so no local Gradle install is needed.
+
+### Builds without a local Android Studio
+
+`.github/workflows/ci.yml` compiles this module on every push (JDK 17 + the
+runner's Android SDK) and uploads the debug APK as an artifact. If you only want
+to install the app, download `fleetcam-debug-apk` from the latest green run
+instead of setting up a toolchain:
+
+```bash
+gh run download --name fleetcam-debug-apk --dir apk   # needs the gh CLI
+adb install -r apk/*.apk
+```
+
 ## Pairing
 
 | Method | How |
@@ -108,6 +122,8 @@ matters more than battery.
 ./gradlew testDebugUnitTest
 ```
 
-`ProtocolCodecTest` covers the 808 frame layout and XOR checksum, escape/unescape
-round-trips, frame splitting with a partial tail, 1078 header parsing, all three
-QR payload forms, the SMS grammar and URL derivation.
+`ProtocolCodecTest` runs 10 tests and covers the 808 frame layout and XOR
+checksum, escape/unescape round-trips, frame splitting with a partial tail, 1078
+header parsing, all three QR payload forms, the SMS grammar and URL derivation.
+
+These run in CI on every push, so the suite is verified rather than assumed.
