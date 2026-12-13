@@ -126,13 +126,25 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          [ -s gradle.log ] || exit 0
-          echo "::group::Kotlin/Gradle errors"
-          grep -E "^e: |^w: .*(Unresolved|unresolved)|FAILURE|What went wrong|Could not (resolve|find|compile)|error:" gradle.log | head -60
+          [ -s gradle.log ] || { echo "::error title=Gradle::no output captured"; exit 0; }
+          echo "::group::Kotlin compiler errors"
+          grep -E "^e: " gradle.log | head -40 || true
           echo "::endgroup::"
-          grep -E "^e: |Unresolved reference|Cannot access|Type mismatch|FAILURE:|> Task .* FAILED|Could not (resolve|find)" gradle.log \
-            | head -30 | sed ':a;N;$!ba;s/\n/%0A/g;s/\r//g' | cut -c1-9000 \
-            | sed 's/^/::error title=Android compile error::/'
+          # Kotlin emits `e: file:///path/File.kt:12:5 Unresolved reference: foo`.
+          # The abs path is noise, so strip it down to file:line:col.
+          grep -E "^e: " gradle.log | head -25 \
+            | sed -E 's#^e: file://[^ ]*/([^/]+:[0-9]+:[0-9]+)#e: \1#' \
+            | sed ':a;N;$!ba;s/\n/%0A/g;s/\r//g' | cut -c1-9000 \
+            | sed 's/^/::error title=Kotlin compile error::/' || true
+          if grep -qE "Could not (resolve|find|download)|Connection (timed out|reset)|No matching variant" gradle.log; then
+            grep -E "Could not (resolve|find|download)|Connection (timed out|reset)|No matching variant|Could not GET" gradle.log \
+              | head -15 | sed ':a;N;$!ba;s/\n/%0A/g;s/\r//g' | cut -c1-9000 \
+              | sed 's/^/::error title=dependency resolution::/' || true
+          fi
+          echo "::group::FAILURE block"
+          sed -n '/FAILURE: Build failed/,/BUILD FAILED/p' gradle.log | head -40 || true
+          echo "::endgroup::"
+          tail -60 gradle.log
 
       - name: Upload unit test report
         if: always()
