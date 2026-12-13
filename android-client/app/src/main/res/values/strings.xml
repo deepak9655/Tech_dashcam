@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FleetCam</string>
+    <string name="connect_title">Connect to PC Companion</string>
+    <string name="live_title">Live Cockpit</string>
+    <string name="track_title">Track</string>
+    <string name="playback_title">SD Playback</string>
+    <string name="settings_title">Device</string>
+</resources>
