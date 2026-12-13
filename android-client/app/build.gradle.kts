@@ -87,7 +87,6 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.exoplayer.rtsp)
     implementation(libs.androidx.media3.exoplayer.hls)
-    implementation(libs.androidx.media3.ui.compose)
     implementation(libs.webrtc)
 
     // QR pairing
@@ -103,7 +102,6 @@ dependencies {
     // DI
     implementation(libs.koin.android)
     implementation(libs.koin.compose)
-    implementation(libs.koin.viewmodel)
 
     // Persistence for the last paired gateway
     implementation(libs.androidx.datastore.preferences)
