@@ -132,7 +132,7 @@ jobs:
           echo "::endgroup::"
           # Kotlin emits `e: file:///path/File.kt:12:5 Unresolved reference: foo`.
           # The abs path is noise, so strip it down to file:line:col.
-          grep -E "^e: " gradle.log | head -25 \
+          grep -E "^e: " gradle.log | head -60 \
             | sed -E 's#^e: file://[^ ]*/([^/]+:[0-9]+:[0-9]+)#e: \1#' \
             | sed ':a;N;$!ba;s/\n/%0A/g;s/\r//g' | cut -c1-9000 \
             | sed 's/^/::error title=Kotlin compile error::/' || true

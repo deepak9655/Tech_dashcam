@@ -114,7 +114,12 @@ class RtspPlayer(private val context: Context) {
     fun pause() = player?.pause()
     fun resume() = player?.play()
 
-    fun snapshot(): android.graphics.Bitmap? = player?.currentFrame
+    /**
+     * Media3 exposes no decoded-frame getter, so there is nothing to grab here.
+     * The app takes snapshots gateway-side (`POST /api/snapshot`, which cuts the
+     * frame from the demuxer's keyframe buffer) or from the live Compose view.
+     */
+    fun snapshot(): android.graphics.Bitmap? = null
 
     fun stop() {
         player?.release()
@@ -205,22 +210,17 @@ class WhepPlayer(
         })
         peerConnection = pc
 
-        pc.addTransceiver(
-            MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,
-            RtpTransceiver.RtpTransceiverInit(
-                PeerConnection.RtpTransceiver.RtpTransceiverDirection.RECV_ONLY,
-            ),
+        // RECV_ONLY transceivers must exist before the offer, otherwise the SDP
+        // has no m-lines for MediaMTX's tracks to attach to.
+        val recvOnly = RtpTransceiver.RtpTransceiverInit(
+            RtpTransceiver.RtpTransceiverDirection.RECV_ONLY,
         )
-        pc.addTransceiver(
-            MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,
-            RtpTransceiver.RtpTransceiverInit(
-                PeerConnection.RtpTransceiver.RtpTransceiverDirection.RECV_ONLY,
-            ),
-        )
+        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvOnly)
+        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvOnly)
 
         pc.createOffer(object : SdpObserverAdapter() {
             override fun onCreateSuccess(desc: SessionDescription) {
-                pc.setLocalDescription(SdpObserverAdapter(), desc)
+                peerConnection?.setLocalDescription(SdpObserverAdapter(), desc)
                 waitForIceThenPost(endpoint.whep(channel), pc)
             }
             override fun onCreateFailure(error: String?) = onError?.invoke("Offer failed: $error")

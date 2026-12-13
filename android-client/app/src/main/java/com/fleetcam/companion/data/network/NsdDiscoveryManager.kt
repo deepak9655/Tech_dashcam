@@ -117,7 +117,7 @@ class NsdDiscoveryManager(private val context: Context) {
         val candidates = listOf("192.168.43.1", "192.168.137.1", "172.20.10.2", "10.42.0.1", "192.168.1.2")
         val results = mutableListOf<GatewayEndpoint>()
         candidates.forEach { host ->
-            val endpoint = GatewayEndpoint(host = host, source = PairingSource.MANUAL)
+            val endpoint = GatewayEndpoint(host = host, source = "MANUAL")
             val reachable = runCatching {
                 val socket = java.net.Socket()
                 socket.connect(java.net.InetSocketAddress(host, endpoint.apiPort), 250)

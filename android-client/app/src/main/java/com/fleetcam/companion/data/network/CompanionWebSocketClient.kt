@@ -176,13 +176,13 @@ class CompanionWebSocketClient(
             }
             "hello" -> _events.tryEmit("gateway:hello")
             "ack" -> {
-                val id = root["id"]?.jsonPrimitive?.contentOrNull()
+                val id = root["id"]?.jsonPrimitive?.contentOrNull
                 val data = root["data"]?.jsonObject ?: JsonObject(emptyMap())
                 id?.let { pending.remove(it)?.invoke(Result.success(data)) }
             }
             "error" -> {
-                val id = root["id"]?.jsonPrimitive?.contentOrNull()
-                val message = root["message"]?.jsonPrimitive?.contentOrNull() ?: "unknown error"
+                val id = root["id"]?.jsonPrimitive?.contentOrNull
+                val message = root["message"]?.jsonPrimitive?.contentOrNull ?: "unknown error"
                 if (id != null) pending.remove(id)?.invoke(Result.failure(IllegalStateException(message)))
                 else _events.tryEmit("error:$message")
             }
@@ -192,7 +192,7 @@ class CompanionWebSocketClient(
     }
 
     private fun handleEvent(root: JsonObject) {
-        val name = root["event"]?.jsonPrimitive?.contentOrNull() ?: return
+        val name = root["event"]?.jsonPrimitive?.contentOrNull ?: return
         val data = root["data"]
         _events.tryEmit(name)
         when (name) {

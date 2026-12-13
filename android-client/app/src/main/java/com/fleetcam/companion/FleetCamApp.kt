@@ -20,7 +20,7 @@ class FleetCamApp : Application() {
         startKoin {
             androidLogger()
             androidContext(this@FleetCamApp)
-            modules(com.fleetcam.companion.di.appModules.flatten())
+            modules(com.fleetcam.companion.di.appModules)
         }
     }
 }
