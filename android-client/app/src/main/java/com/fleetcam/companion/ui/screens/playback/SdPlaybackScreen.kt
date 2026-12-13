@@ -267,14 +267,16 @@ private fun TimelineBar(
                     detectTapGestures { offset ->
                         if (clips.isEmpty()) return@detectTapGestures
                         val t = dayStart + (offset.x / size.width.toFloat()) * dayMs
-                        val hit = clips.firstOrNull {
-                            val s = runCatching { Instant.parse(it.startTime).toEpochMilli() }.getOrDefault(0)
-                            val e = runCatching { Instant.parse(it.endTime).toEpochMilli() }.getOrDefault(0)
-                            t in s..e
-                        } ?: clips.minByOrNull { c ->
-                            kotlin.math.abs(runCatching { Instant.parse(c.startTime).toEpochMilli() }.getOrDefault(0) - t)
+                        // Explicit local + explicit type: the nested runCatching
+                        // inside a lambda chain defeats inference otherwise.
+                        val hit: MediaResourceItem? = clips.firstOrNull { clip ->
+                            val start = clipStart(clip)
+                            val end = clipEnd(clip)
+                            t in start..end
+                        } ?: clips.minByOrNull { clip ->
+                            kotlin.math.abs(clipStart(clip) - t)
                         }
-                        hit?.let(onSelect)
+                        if (hit != null) onSelect(hit)
                     }
                 },
             )
@@ -365,3 +367,11 @@ private fun MediaResourceItem.endClock(): String =
     runCatching {
         Instant.parse(endTime).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm:ss"))
     }.getOrDefault("--:--")
+
+/** Epoch millis for a clip's start, or 0 when the gateway timestamp is unparsable. */
+private fun clipStart(clip: MediaResourceItem): Long =
+    runCatching { Instant.parse(clip.startTime).toEpochMilli() }.getOrDefault(0L)
+
+/** Epoch millis for a clip's end, or 0 when the gateway timestamp is unparsable. */
+private fun clipEnd(clip: MediaResourceItem): Long =
+    runCatching { Instant.parse(clip.endTime).toEpochMilli() }.getOrDefault(0L)
