@@ -39,8 +39,8 @@ class ProtocolCodecTest {
         // msgId 0x8103 big-endian at the front
         assertEquals(0x81, payload[0].toInt() and 0xff)
         assertEquals(0x03, payload[1].toInt() and 0xff)
-        // msgSeq
-        assertEquals(7, ((payload[11].toInt() and 0xff) shl 8) or (payload[12].toInt() and 0xff))
+        // msgSeq lives at [10..11]: msgId(2) + props(2) + bcd id(6) = 10
+        assertEquals(7, ((payload[10].toInt() and 0xff) shl 8) or (payload[11].toInt() and 0xff))
     }
 
     @Test
@@ -75,15 +75,17 @@ class ProtocolCodecTest {
         magic.copyInto(header, 0)
         header[4] = 0x80.toByte()
         header[5] = 98
-        // union byte at offset 16: dataType=1 (video), subpackage=0
-        header[16] = 0x10
+        // Layout: 4 magic + 12 RTP fixed header = 16.
+        // [16] union (dataType hi nibble), [17..18] sequence, [19] channel,
+        // [20] stream type, [21..24] timestamp, [25..28] last I-frame, [29..30] length.
+        header[16] = 0x10          // dataType=1 (video), subpackage=0
         header[17] = 0
         header[18] = 33            // sequence
         header[19] = 2             // channel
         header[20] = 0             // stream type
-        header[24] = 0x0f
-        header[28] = 1             // body length hi
-        header[29] = 0x2c          // body length lo = 300
+        header[24] = 0x0f          // timestamp low byte
+        header[29] = 1             // body length hi
+        header[30] = 0x2c          // body length lo -> 300
 
         assertTrue(Jt1078Codec.isMagic(header))
         val parsed = Jt1078Codec.parseHeader(header)
