@@ -266,13 +266,12 @@ private fun TimelineBar(
                 Modifier.fillMaxSize().pointerInput(clips, dayStart) {
                     detectTapGestures { offset ->
                         if (clips.isEmpty()) return@detectTapGestures
-                        val t = dayStart + (offset.x / size.width.toFloat()) * dayMs
-                        // Explicit local + explicit type: the nested runCatching
-                        // inside a lambda chain defeats inference otherwise.
+                        // Explicit Long: dayMs is a Double, so the naive
+                        // expression yielded a Float and `t in start..end`
+                        // failed to resolve LongRange.contains(Float).
+                        val t: Long = dayStart + (offset.x / size.width.toFloat() * dayMs).toLong()
                         val hit: MediaResourceItem? = clips.firstOrNull { clip ->
-                            val start = clipStart(clip)
-                            val end = clipEnd(clip)
-                            t in start..end
+                            t in clipStart(clip)..clipEnd(clip)
                         } ?: clips.minByOrNull { clip ->
                             kotlin.math.abs(clipStart(clip) - t)
                         }
