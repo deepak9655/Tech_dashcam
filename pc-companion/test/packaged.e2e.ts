@@ -136,6 +136,20 @@ async function main(): Promise<void> {
   check('binary is self-contained (>30 MB)', sizeMb > 30, `(got ${sizeMb.toFixed(1)} MB)`);
   check('dashboard assets shipped beside the exe', fs.existsSync(path.join(dir, 'public', 'index.html')));
   check('bin/ folder created for the media engine', fs.existsSync(path.join(dir, 'bin')));
+
+  // The native window runtime must actually be present in the shipped tree.
+  // The first installer omitted it, so the shortcut opened nothing and the user
+  // had to type localhost into a browser by hand.
+  const wvTarget = process.platform === 'win32' ? 'windows-amd64' : process.platform === 'darwin' ? 'darwin-amd64' : 'linux-amd64';
+  const wvDir = path.join(dir, 'node_modules', 'webview', 'bin', wvTarget);
+  const wvEntry = process.platform === 'win32' ? 'launcher.exe' : 'webview';
+  check(`window runtime present (${wvEntry})`, fs.existsSync(path.join(wvDir, wvEntry)), wvDir);
+  if (process.platform === 'win32') {
+    // launcher.exe forwards to webview.exe and needs both DLLs beside it.
+    for (const needed of ['webview.exe', 'webview.dll', 'WebView2Loader.dll']) {
+      check(`window runtime companion present (${needed})`, fs.existsSync(path.join(wvDir, needed)), wvDir);
+    }
+  }
   const buildInfoPath = path.join(dir, 'build-info.json');
   check('build-info.json present', fs.existsSync(buildInfoPath));
   if (fs.existsSync(buildInfoPath)) {
