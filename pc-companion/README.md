@@ -18,12 +18,28 @@ Dashcam (4G / Wi-Fi) ──► :7808 JT/T 808  ──► gateway ──► dashb
 ```bash
 cd pc-companion
 npm install
-npm run setup          # downloads MediaMTX + ffmpeg into ./bin (Windows/Linux/macOS)
-npm start              # or: npm run dev
+npm run provision      # fetches MediaMTX + ffmpeg into ./bin (see below)
+npm start
 ```
 
-Open <http://localhost:3000>. The banner printed on startup lists every endpoint
-you need:
+**You never type an address.** On Windows `npm start` opens a native application
+window (WebView2 — preinstalled on Win 10/11) and drops a tray icon; closing the
+window stops the gateway, the way normal software behaves. Nothing is served to
+the public internet and there is no browser address bar to remember.
+
+If the GUI runtime is unavailable — headless Linux, a server, an RDP session
+without a desktop, or CI — the gateway keeps running and simply prints the URL:
+
+```bash
+FLEETCAM_NO_WINDOW=1 npm start     # headless (servers/systemd)
+FLEETCAM_NO_TRAY=1   npm start     # window, no tray
+FLEETCAM_KEEP_RUNNING=1 npm start  # keep serving after the window closes
+```
+
+The tray menu gives **Open**, **Copy dashboard URL**, **Open data folder** and
+**Quit**, and shows whether the gateway is answering.
+
+The banner printed on startup lists every endpoint you need:
 
 ```
 Dashboard   http://localhost:3000
@@ -33,7 +49,44 @@ JT/T 1078   0.0.0.0:7107   (RTP-over-TCP media in)
 RTSP        rtsp://192.168.43.5:8554/cam1  ·  /cam2
 WebRTC      http://192.168.43.5:8889/cam1  ·  /cam2
 SMS setup   *TCP1#192.168.43.5,7808*
+  Next step   Pair a camera
 ```
+
+## Installing the media engine (provisioning)
+
+Live video needs two external binaries: **MediaMTX** (RTSP/WebRTC/HLS server) and
+**ffmpeg** (remuxes the camera's H.265/H.264 into RTSP). `npm run provision`
+puts both in `./bin`.
+
+```bash
+npm run provision              # detect platform/arch and download
+npm run provision:check        # report what is present, change nothing
+npm run provision -- --offline # never touch the network; use vendor/ only
+npm run provision:bundle       # build a vendor/ folder to carry to other machines
+```
+
+### When the network blocks GitHub
+
+Campus and corporate networks very often allow `github.com` but block the
+`objects.githubusercontent.com` host that release *assets* actually live on —
+the download 302s and then dies. The provisioner knows this:
+
+1. It prefers a **`vendor/` bundle** in the app folder. This is the offline story:
+   run `npm run provision:bundle` once on a machine with internet, copy `vendor/`
+   next to the app on a USB stick, then `npm run provision -- --offline` at the
+   site. No internet required.
+2. Otherwise it tries the official URL, then a CDN fallback for MediaMTX.
+3. If every source fails it prints exactly which file to put in `vendor/` and
+   says to set `FLEETCAM_DIST_MIRROR` for an internal HTTP mirror.
+
+For a fleet, the cleanest setup is an internal mirror:
+
+```bash
+FLEETCAM_DIST_MIRROR=https://dist.internal.example/fleetcam npm run provision
+```
+
+The mirror only has to serve the file names listed by `npm run provision -- --check`
+on the same platform.
 
 ### Point the dashcam at the PC
 
@@ -135,11 +188,39 @@ QR automatically. The provider CLI must be on `PATH`.
 
 ---
 
+## Onboarding checklist
+
+Installing this at a site means answering one question: *what does this box still
+need before it is useful?* That answer used to be spread across five dashboard
+panels, the console output and this README. It is now one computed object.
+
+* `GET /api/onboarding` returns the checklist.
+* The dashboard renders it at the top of the Console and hides itself once
+  everything required is done.
+* The startup banner prints the single next step, with the exact command or SMS.
+* The rules live in `src/onboarding/checklist.ts` as a pure function, so they are
+  unit-tested (`test/deploy.test.ts`) and cannot drift between surfaces.
+
+| Step | Done when |
+| --- | --- |
+| Install the media engine | `bin/mediamtx` and `bin/ffmpeg` exist |
+| Give the camera an address | A non-loopback IPv4 was selected; payload is the SMS |
+| Pair a camera | A device session is ONLINE |
+| Confirm live video | The bridge has demuxed at least one frame |
+| Replace the default auth token | `AUTH_TOKEN` is not the shipped default |
+| Remote access *(optional)* | Skipped unless a tunnel is configured |
+
+The step list is deliberately ordered: an operator who follows it top to bottom
+cannot reach a dead end, because each step names what must exist first.
+
+---
+
 ## API surface
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/snapshot` | Full state (devices, media, packets, logs, stats) |
+| GET | `/api/onboarding` | Setup checklist: what is done, what is next, copyable payloads |
 | GET | `/api/pairing` | Pairing payload + QR data URL + SMS templates |
 | GET | `/api/pairing/qr.png` | QR image |
 | GET | `/api/network` | IPv4 interfaces, mDNS, tunnel |
@@ -175,7 +256,7 @@ Replies are `{ "type": "ack", "id": "abc", "data": {...} }` or
 ## Tests
 
 ```bash
-npm test      # 23 protocol unit tests (framing, escaping, checksums, codecs, 1078, u32 range)
+npm test      # 36 unit tests (protocol + platform matrix + onboarding rules)
 npm run smoke # 33-check end-to-end run against a live gateway + simulator
 ```
 

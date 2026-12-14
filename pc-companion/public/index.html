@@ -271,6 +271,20 @@
 
         <!-- ============ CONSOLE ============ -->
         <section data-panel="console">
+          <!-- Setup checklist: the first thing a fresh install should show.
+               Hidden automatically once every step is done. -->
+          <div class="card" id="onboardCard" style="display:none;margin-bottom:14px">
+            <div class="card-h">
+              <h3>Setup checklist</h3>
+              <div class="row">
+                <span class="tiny dim" id="onboardCount">—</span>
+                <button class="btn sm" id="onboardHide">Hide</button>
+              </div>
+            </div>
+            <div class="card-b">
+              <div id="onboardSteps" class="grid" style="gap:10px"></div>
+            </div>
+          </div>
           <div class="grid split-main">
             <div class="grid" style="gap:14px">
               <div class="card">
@@ -743,6 +757,85 @@
             renderSnapshot();
           } catch { /* gateway may be restarting */ }
         }, 350);
+      }
+
+      /** Escape untrusted text before it goes near innerHTML. */
+      function escHtml(t) {
+        return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      // ---------------- Setup checklist ----------------
+      // Reads /api/onboarding, which is the same source the CLI banner and the
+      // Android app use, so the dashboard cannot drift from them.
+      const ONBOARD_KEY = 'fleetcam.onboard.hidden';
+      let onboardTimer = null;
+
+      function onboardIcon(status) {
+        if (status === 'done') return '✓';
+        if (status === 'optional' || status === 'not-needed') return '–';
+        if (status === 'blocked') return '!';
+        return '•';
+      }
+
+      function onboardColor(status) {
+        if (status === 'done') return 'var(--ok, #34d399)';
+        if (status === 'blocked') return 'var(--bad, #f87171)';
+        if (status === 'optional' || status === 'not-needed') return 'var(--muted, #8296b3)';
+        return 'var(--warn, #fbbf24)';
+      }
+
+      async function renderOnboard() {
+        const card = $('#onboardCard');
+        if (!card) return;
+        if (localStorage.getItem(ONBOARD_KEY) === '1') { card.style.display = 'none'; return; }
+        let json;
+        try { json = await api('/api/onboarding'); } catch { return; }
+        const report = json.checklist;
+        if (!report) return;
+
+        const steps = report.steps.filter((s) => s.status !== 'not-needed');
+        const open = steps.filter((s) => s.status === 'todo' || s.status === 'blocked').length;
+
+        // Everything done: stop nagging, but leave a one-line confirmation.
+        $('#onboardCount').textContent = `${report.done}/${report.total} complete${open ? '' : ' · ready to use'}`;
+        if (open === 0) {
+          card.style.display = '';
+          $('#onboardSteps').innerHTML = '<div class="tiny" style="color:var(--ok,#34d399)">✓ Every required step is complete. This gateway is ready.</div>';
+          return;
+        }
+
+        card.style.display = '';
+        $('#onboardSteps').innerHTML = steps.map((step) => {
+          const dim = step.status === 'done' || step.status === 'optional';
+          return `
+            <div style="display:flex;gap:10px;align-items:flex-start;${dim ? 'opacity:.55' : ''}">
+              <span style="color:${onboardColor(step.status)};font-weight:700;min-width:14px">${onboardIcon(step.status)}</span>
+              <div style="flex:1">
+                <div style="font-weight:600">${escHtml(step.title)}</div>
+                <div class="tiny dim">${escHtml(step.why)}</div>
+                ${step.detail ? `<div class="tiny dim">${escHtml(step.detail)}</div>` : ''}
+                ${step.payload ? `<code class="tiny" style="display:inline-block;margin-top:4px;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.06)">${escHtml(step.payload)}</code>` : ''}
+              </div>
+              ${step.payload ? `<button class="btn sm" data-copy-text="${escHtml(step.payload)}">Copy</button>` : ''}
+            </div>`;
+        }).join('');
+      }
+
+      function bindOnboard() {
+        const hide = $('#onboardHide');
+        if (hide) hide.onclick = () => {
+          localStorage.setItem(ONBOARD_KEY, '1');
+          $('#onboardCard').style.display = 'none';
+          toast('Checklist hidden — clear site data to bring it back', 'ok');
+        };
+        document.addEventListener('click', async (e) => {
+          const btn = e.target.closest('[data-copy-text]');
+          if (!btn) return;
+          try { await navigator.clipboard.writeText(btn.dataset.copyText); toast('Copied', 'ok'); }
+          catch { toast('Copy blocked by browser', 'bad'); }
+        });
+        const tick = () => { renderOnboard(); onboardTimer = setTimeout(tick, 8000); };
+        tick();
       }
 
       // ---------------- Rendering ----------------
@@ -1307,7 +1400,8 @@
 
       // ---------------- boot ----------------
       async function boot() {
-        bindNav(); bindActions(); bindCopy(); bindMisc();
+        bindNav();
+        bindOnboard(); bindActions(); bindCopy(); bindMisc();
         connectWs();
         await loadPairing();
         refreshFromServer();

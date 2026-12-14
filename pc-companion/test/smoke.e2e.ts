@@ -210,6 +210,21 @@ async function main(): Promise<void> {
   const health = await get(httpPort, '/health');
   check('GET /health responds ok', health.status === 200 && health.json.ok === true);
 
+  // Onboarding is what a technician sees first, so it must be correct on a box
+  // where the binaries are deliberately absent (this harness points at a
+  // non-existent mediamtx/ffmpeg).
+  const onboard = await get(httpPort, '/api/onboarding');
+  const report = onboard.json.checklist as
+    | { steps: Array<{ id: string; status: string; payload?: string }>; done: number; total: number; nextAction: { id: string } | null }
+    | undefined;
+  check('GET /api/onboarding returns a checklist', onboard.status === 200 && !!report && report.steps.length > 0);
+  check('onboarding flags the missing media engine first', report?.nextAction?.id === 'media-engine');
+  check(
+    'onboarding hands over a ready-to-send SMS',
+    report?.steps.find((s) => s.id === 'camera-address')?.payload?.startsWith('*TCP1#') === true,
+  );
+  check('onboarding progress never exceeds the total', !!report && report.done <= report.total);
+
   const pairingRes = await get(httpPort, '/api/pairing');
   const payload = pairingRes.json.payload as Record<string, unknown> | undefined;
   check('GET /api/pairing returns a QR + payload', typeof pairingRes.json.qr === 'string' && (pairingRes.json.qr as string).startsWith('data:image/png'));

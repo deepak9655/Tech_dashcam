@@ -48,6 +48,11 @@ export class MediaMtxManager {
     return path.join(this.config.dataDir, 'mediamtx.yml');
   }
 
+  /** Last observed state, for status surfaces that must not block on a ping. */
+  currentState(): MediaMtxStatus {
+    return this.status;
+  }
+
   binaryExists(): boolean {
     return fs.existsSync(this.config.mediamtxPath);
   }
