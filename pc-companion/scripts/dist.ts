@@ -60,6 +60,7 @@ export function buildInstaller(stageDir: string, outFile: string, version: strin
   // makensis takes defines on the command line; paths are quoted because
   // Windows staging folders routinely contain spaces.
   const args = [
+    // /V2 = warnings and errors only; a noisy compile hides the one real error.
     '/V2',
     `/DVERSION=${version}`,
     `/DSTAGE_DIR=${stageDir}`,
@@ -67,7 +68,12 @@ export function buildInstaller(stageDir: string, outFile: string, version: strin
   ];
   const res = spawnSync(makensis, args, { encoding: 'utf8', cwd: path.dirname(nsi) });
   if (res.status !== 0) {
-    return { ok: false, reason: `makensis failed: ${(res.stdout ?? '') + (res.stderr ?? '')}`.slice(0, 2000) };
+    // Log the command and the full output: the previous version only kept the
+    // last line via the caller, which reduced a compile error to a fragment.
+    const output = `${res.stdout ?? ''}\n${res.stderr ?? ''}`.trim();
+    process.stdout.write(`  makensis ${args.join(' ')} (exit ${res.status})\n`);
+    process.stdout.write(output.split('\n').slice(-40).map((l) => `  | ${l}`).join('\n') + '\n');
+    return { ok: false, reason: `makensis failed (exit ${res.status})` };
   }
   if (!fs.existsSync(outFile)) return { ok: false, reason: 'makensis reported success but produced no file' };
   return { ok: true, reason: 'installer built', installer: outFile, bytes: fs.statSync(outFile).size };

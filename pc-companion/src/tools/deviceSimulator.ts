@@ -470,9 +470,13 @@ const ANNEXB = Buffer.from([0x00, 0x00, 0x00, 0x01]);
 /** Synthetic HEVC VPS + SPS + PPS + IDR slice, Annex-B framed. */
 export function buildHevcKeyframe(channel: number, frameNo: number): Buffer {
   const vps = Buffer.concat([ANNEXB, Buffer.from([0x40, 0x01, 0x0c, 0x01, 0xff, 0xff, 0x02, 0x60]), randomBytes(18)]);
+  // NAL header + a minimal VUI. The literal must not contain an unescaped
+  // `00 00 01`: an earlier version ended this run with ...b0 00 00, and the
+  // following random byte turned it into a phantom start code, so splitting the
+  // frame produced 5 NAL units instead of 4 about 1 run in 300.
   const sps = Buffer.concat([
     ANNEXB,
-    Buffer.from([0x42, 0x01, 0x01, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0xb0, 0x00, 0x00]),
+    Buffer.from([0x42, 0x01, 0x01, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0xb0, 0x00, 0x03]),
     randomBytes(channel === 1 ? 26 : 18),
   ]);
   const pps = Buffer.concat([ANNEXB, Buffer.from([0x44, 0x01, 0xc0, 0x73, 0xc0, 0x89]), randomBytes(8)]);
@@ -496,10 +500,32 @@ export function buildHevcPFrame(channel: number, frameNo: number): Buffer {
   ]);
 }
 
+/**
+ * Random NAL payload bytes, with emulation prevention applied.
+ *
+ * H.264/H.265 forbid the byte sequences `00 00 00`, `00 00 01`, `00 00 02` and
+ * `00 00 03` inside a NAL unit; real encoders escape them with an emulation
+ * prevention byte (00 00 03 xx). Raw random bytes hit `00 00 01` often enough
+ * that a 24 KB frame contains one roughly 1 run in 250, which made the Annex-B
+ * splitter see a phantom NAL and broke tests intermittently (~1 in 240 frames).
+ * Emitting conforming data makes the simulator behave like a real camera and
+ * removes the flake at its source rather than loosening the assertion.
+ */
 function randomBytes(n: number): Buffer {
-  const b = Buffer.alloc(n);
-  for (let i = 0; i < n; i++) b[i] = (Math.random() * 256) & 0xff;
-  return b;
+  const out: number[] = [];
+  let zeroRun = 0;
+  while (out.length < n) {
+    const byte = (Math.random() * 256) & 0xff;
+    if (zeroRun >= 2 && byte <= 0x03) {
+      // Escape: emit 00 00 03 and start the run over.
+      out.push(0x03);
+      zeroRun = 0;
+      continue;
+    }
+    out.push(byte);
+    zeroRun = byte === 0x00 ? zeroRun + 1 : 0;
+  }
+  return Buffer.from(out.slice(0, n));
 }
 
 // ---- CLI ----

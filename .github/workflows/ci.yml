@@ -114,13 +114,16 @@ jobs:
           $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
           if (-not (Test-Path (Join-Path $nsis 'makensis.exe'))) { throw "NSIS install failed" }
           Add-Content -Path $env:GITHUB_PATH -Value $nsis
-          & (Join-Path $nsis 'makensis.exe') -VERSION
+          # `makensis /VERSION` prints the version. (There is no `-VERSION`
+          # switch: it prints the usage banner and exits non-zero, which is how
+          # the first version of this check failed the job instead of the build.)
+          & (Join-Path $nsis 'makensis.exe') /VERSION
 
       - name: Verify NSIS is available
         shell: bash
         run: |
           set -o pipefail
-          makensis -VERSION 2>&1 | tee nsis.log
+          makensis /VERSION 2>&1 | tee nsis.log
 
       - name: Build FleetCam.exe + installer
         shell: bash
