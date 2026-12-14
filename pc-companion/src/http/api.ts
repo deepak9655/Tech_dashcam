@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { GatewayConfig } from '../config';
 import type { GatewayState } from '../state';
@@ -15,6 +17,8 @@ import { logHistory } from '../util/logger';
 import { bus } from '../bus';
 
 const log = new Logger('api');
+
+import { buildChecklist, type ChecklistReport } from '../onboarding/checklist';
 
 export interface ApiDeps {
   config: GatewayConfig;
@@ -86,6 +90,15 @@ export function buildApi(deps: ApiDeps): express.Express {
   app.get('/api/snapshot', (_req, res) => {
     res.json({ ok: true, snapshot: state.snapshot(), pairing: pairing.payload() });
   });
+
+  /**
+   * Onboarding checklist. The dashboard, the CLI banner and any future support
+   * tooling all read this one endpoint so they cannot disagree about what is
+   * still missing on a freshly installed box.
+   */
+  app.get('/api/onboarding', wrap(async (_req, res) => {
+    res.json({ ok: true, checklist: onboardingReport(config, state, mediamtx, bridge, tunnel) });
+  }));
 
   app.get('/api/pairing', wrap(async (_req, res) => {
     const qr = await pairing.qrDataUrl();
@@ -304,4 +317,57 @@ export function buildApi(deps: ApiDeps): express.Express {
 
   void bus;
   return app;
+}
+
+/**
+ * Assemble the checklist input from live gateway state.
+ *
+ * Kept next to the route (rather than inside the onboarding module) because it
+ * is the only place that knows how to read MediaMtxManager / MediaBridge /
+ * NetworkManager. The checklist itself stays pure and unit-testable.
+ */
+export function onboardingReport(
+  config: GatewayConfig,
+  state: GatewayState,
+  mediamtx: MediaMtxManager,
+  bridge: MediaBridge,
+  tunnel: TunnelManager,
+): ChecklistReport {
+  const snapshot = state.snapshot();
+  // 'stopped' means "never started or deliberately stopped", which says nothing
+  // about whether the binary exists — so ask the filesystem directly. Trusting
+  // the state alone made a fresh install look provisioned.
+  const mediaState = mediamtx.currentState().state;
+  const haveMediamtx = mediaState !== 'missing' && mediamtx.binaryExists();
+
+  const devices = snapshot.devices ?? [];
+  const online = devices.filter((d) => d.state === 'ONLINE').length;
+  const registered = devices.length - online;
+
+  const candidates = (snapshot.network?.addresses ?? []).map((a) => ({
+    address: a.address,
+    kind: (a.address.startsWith('127.') || a.virtual ? 'loopback' : 'lan') as 'lan' | 'public' | 'loopback',
+    iface: a.iface,
+  }));
+
+  return buildChecklist({
+    media: {
+      mediamtx: haveMediamtx,
+      ffmpeg: fs.existsSync(config.ffmpegPath) || !config.ffmpegPath.includes(path.sep),
+    },
+    candidates,
+    preferredHost: snapshot.network?.preferredIp ?? null,
+    jt808Port: config.jt808Port,
+    devices: { online, registered: Math.max(0, registered) },
+    mediaSeen: bridge.hasSeenFrames(),
+    tunnel: {
+      enabled: !!config.tunnelMode && config.tunnelMode !== 'none',
+      status: snapshot.tunnel?.status ?? 'disabled',
+      tcpEndpoint: snapshot.tunnel?.url ?? null,
+    },
+    defaultToken:
+      config.authToken === 'FLEETCAM-DEFAULT-TOKEN' ||
+      config.authToken === 'fleetcam-dev-token' ||
+      config.authToken.length < 16,
+  });
 }

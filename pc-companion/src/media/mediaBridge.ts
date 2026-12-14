@@ -83,6 +83,12 @@ export class MediaBridge {
     }
   }
 
+  /** True once any channel has actually produced a frame (end-to-end proof). */
+  hasSeenFrames(): boolean {
+    for (const p of this.pipelines.values()) if (p.frames > 0) return true;
+    return false;
+  }
+
   start(): void {
     if (this.started) return;
     this.started = true;

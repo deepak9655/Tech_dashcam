@@ -5,3 +5,6 @@ bin/*
 !bin/README.txt
 *.log
 .env
+
+# Provisioned binaries and the offline bundle are per-machine, never committed.
+vendor/
