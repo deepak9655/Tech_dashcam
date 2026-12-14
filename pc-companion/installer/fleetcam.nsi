@@ -60,18 +60,11 @@ InstallDirRegKey HKCU "${APP_REGKEY}" "InstallDir"
 !define MUI_FINISHPAGE_RUN_TEXT "Start FleetCam now"
 !define MUI_FINISHPAGE_SHOWREADME ""
 !define MUI_WELCOMEPAGE_TITLE "Install ${APP_NAME}"
-!define MUI_WELCOMEPAGE_TEXT "This installs FleetCam Companion on this PC.
-
-It runs the dashcam gateway and opens its own dashboard window — you will not need a browser or a command prompt.
-
-Windows will ask for permission once, to open the firewall ports the dashcam needs.
-
-Click Next to continue."
-!define MUI_FINISHPAGE_TEXT "${APP_NAME} is installed.
-
-FleetCam is running now. Look for its icon at the right-hand end of the taskbar (you may need to click the ^ arrow); closing its window stops it.
-
-Next: pair a dashcam. The dashboard shows a checklist that tells you exactly what is still needed."
+; NSIS has no multi-line string literals: a !define must be one line, and
+; newlines inside it are written as $\r$\n. Splitting these over several lines
+; is a parse error ("unterminated string"), not a formatting issue.
+!define MUI_WELCOMEPAGE_TEXT "This installs FleetCam Companion on this PC.$\r$\n$\r$\nIt runs the dashcam gateway and opens its own dashboard window — you will not need a browser or a command prompt.$\r$\n$\r$\nWindows will ask for permission once, to open the firewall ports the dashcam needs.$\r$\n$\r$\nClick Next to continue."
+!define MUI_FINISHPAGE_TEXT "${APP_NAME} is installed.$\r$\n$\r$\nFleetCam is running now. Look for its icon at the right-hand end of the taskbar (you may need to click the ^ arrow); closing its window stops it.$\r$\n$\r$\nNext: pair a dashcam. The dashboard shows a checklist that tells you exactly what is still needed."
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
