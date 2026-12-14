@@ -10,6 +10,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { appRoot, binDir } from './runtime';
 
 export type ShellMode = 'window' | 'tray' | 'none';
 
@@ -26,6 +27,8 @@ export interface ShellOptions {
   onWindowClosed?: () => void;
   /** Structured log sink. */
   log?: (level: 'info' | 'warn', message: string) => void;
+  /** Data directory, so the tray's "Open data folder" points at real data. */
+  dataDir?: string;
 }
 
 export interface ShellHandle {
@@ -35,7 +38,8 @@ export interface ShellHandle {
   close(): void;
 }
 
-const root = path.resolve(__dirname, '..', '..');
+// Packaged installs live under the exe; source runs stay under the repo.
+const root = appRoot();
 
 /** Resolve the bundled webview binary for this platform, if it ships one. */
 export function findWebviewBinary(): string | null {
@@ -112,7 +116,12 @@ function startTray(opts: ShellOptions, log: NonNullable<ShellOptions['log']>): C
   const child = spawn(
     powershell,
     ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script,
-      '-Url', opts.url, '-DataDir', path.join(root, 'data'), '-Title', opts.title ?? 'FleetCam'],
+      '-Url', opts.url,
+      '-DataDir', opts.dataDir ?? path.join(root, 'data'),
+      '-Title', opts.title ?? 'FleetCam',
+      '-BinDir', binDir(),
+      '-AppDir', root,
+      '-IconFile', path.join(root, 'assets', 'fleetcam.ico')],
     { stdio: 'ignore', windowsHide: true, detached: false },
   );
   child.on('error', (err) => log('warn', `tray process error: ${err.message}`));

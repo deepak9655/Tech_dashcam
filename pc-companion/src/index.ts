@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from './config';
 import { GatewayState } from './state';
-import { Logger, onLogEntry } from './util/logger';
+import { Logger, onLogEntry, setFileSink } from './util/logger';
 import { bus } from './bus';
 import { Jt808Server } from './jt808Server';
 import { Jt1078Server } from './jt1078Server';
@@ -19,15 +19,25 @@ import { buildApi } from './http/api';
 import { WsHub } from './http/wsHub';
 import { openShell } from './desktop/shell';
 import { onboardingReport } from './http/api';
+import {
+  IS_PACKAGED,
+  appRoot,
+  defaultDataDir,
+  describePortFailure,
+  enableFileLogging,
+  publicDir as packagedPublicDir,
+  showErrorDialog,
+} from './desktop/runtime';
 
 const log = new Logger('main');
 
 /** Works both under tsx (src/) and compiled (dist/) so public/ is always found. */
 function resolvePublicDir(): string {
   const candidates = [
+    // Packaged: public/ sits beside FleetCam.exe.
+    packagedPublicDir(),
     path.resolve(__dirname, '..', 'public'),
-    path.resolve(process.cwd(), 'public'),
-    path.resolve(__dirname, '..', '..', 'public'),
+    path.resolve(appRoot(), 'public'),
   ];
   const hit = candidates.find((c) => fs.existsSync(path.join(c, 'index.html')));
   if (!hit) throw new Error(`public/index.html not found (looked in ${candidates.join(', ')})`);
@@ -36,6 +46,17 @@ function resolvePublicDir(): string {
 
 async function main(): Promise<void> {
   const config = loadConfig();
+
+  // A packaged app has no console, so the log file is the only record of what
+  // happened. Start it before anything else can fail.
+  const fileLog = enableFileLogging(config.dataDir);
+  setFileSink((line) => fileLog.write(line));
+  log.info(
+    `starting FleetCam ${process.env.npm_package_version ?? '1.0.0'} ` +
+      `(${IS_PACKAGED ? 'packaged' : 'source'}) on ${process.platform}/${process.arch}`,
+  );
+  log.info(`app root ${appRoot()} · data dir ${config.dataDir}`);
+
   fs.mkdirSync(config.dataDir, { recursive: true });
   fs.mkdirSync(path.join(config.dataDir, 'recordings'), { recursive: true });
 
@@ -61,28 +82,6 @@ async function main(): Promise<void> {
   const jt808 = new Jt808Server(config, state);
   const jt1078 = new Jt1078Server(config, state);
   const commands = new CommandService(config, state, jt808);
-
-  // ---- MediaMTX first: ffmpeg publishers need the RTSP endpoint present ----
-  const iceHosts = [network.current.preferredIp, '127.0.0.1'].filter(Boolean) as string[];
-  const mmStatus = await mediamtx.start(iceHosts);
-  if (mmStatus.state === 'missing') {
-    log.warn('Live video is disabled until MediaMTX is present. Run: npm run setup:mediamtx');
-  }
-  bridge.start();
-  // Keep the recorder fed from the same frame stream the bridge sees.
-  bus.on('media:frame', ({ frame }) => recorder.feed(frame));
-
-  // ---- Protocol listeners ----
-  try {
-    await jt808.listen(config.jt808Port);
-  } catch (err) {
-    log.error(`could not bind JT/T 808 port ${config.jt808Port}: ${(err as Error).message}`);
-  }
-  try {
-    await jt1078.listen(config.jt1078Port);
-  } catch (err) {
-    log.error(`could not bind JT/T 1078 port ${config.jt1078Port}: ${(err as Error).message}`);
-  }
 
   // ---- HTTP + WS ----
   const app = buildApi({ config, state, commands, pairing, jt808, jt1078, mediamtx, bridge, recorder, network, tunnel });
@@ -113,10 +112,44 @@ async function main(): Promise<void> {
   const wsHub = new WsHub(state, commands, pairing);
   wsHub.attach(server);
 
+  // ---- Bind the dashboard port before anything that can fail independently ----
+  // This is deliberately the first *listener*: "another copy is already running"
+  // is the most common real-world startup failure, and a packaged app must be
+  // able to show a dialog for it instead of dying on some later socket.
   await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
+    server.once('error', (err: NodeJS.ErrnoException) => {
+      const friendly = describePortFailure(config.httpPort, err);
+      log.error(friendly);
+      reject(new Error(friendly));
+    });
     server.listen(config.httpPort, '0.0.0.0', resolve);
   });
+
+
+  // ---- MediaMTX: ffmpeg publishers need the RTSP endpoint present ----
+  const iceHosts = [network.current.preferredIp, '127.0.0.1'].filter(Boolean) as string[];
+  const mmStatus = await mediamtx.start(iceHosts);
+  if (mmStatus.state === 'missing') {
+    log.warn('Live video is disabled until MediaMTX is present. Use the tray menu → "Install media engine".');
+  }
+  bridge.start();
+  // Keep the recorder fed from the same frame stream the bridge sees.
+  bus.on('media:frame', ({ frame }) => recorder.feed(frame));
+
+  // ---- Protocol listeners ----
+  // The dashboard is already serving, so a protocol-port clash is degraded but
+  // survivable: cameras cannot connect, yet the operator still gets a window
+  // with the error in it instead of an app that failed to open.
+  try {
+    await jt808.listen(config.jt808Port);
+  } catch (err) {
+    log.error(describePortFailure(config.jt808Port, err));
+  }
+  try {
+    await jt1078.listen(config.jt1078Port);
+  } catch (err) {
+    log.error(describePortFailure(config.jt1078Port, err));
+  }
 
   network.start();
   if (config.tunnelMode !== 'none' || config.tunnelCommand) tunnel.start();
@@ -132,32 +165,33 @@ async function main(): Promise<void> {
   }, 20_000).unref();
 
   // ---- Boot banner: exactly what a technician needs on screen ----
+  // Guarded because the packaged GUI binary has no console to write to.
   const ip = network.current.preferredIp ?? '127.0.0.1';
   const line = '─'.repeat(64);
-  process.stdout.write(`\n\x1b[36m${line}\x1b[0m\n`);
-  process.stdout.write('\x1b[1m  FleetCam Studio · PC Companion Gateway\x1b[0m\n');
-  process.stdout.write(`\x1b[36m${line}\x1b[0m\n`);
-  process.stdout.write(`  Dashboard   http://localhost:${config.httpPort}\n`);
-  process.stdout.write(`  LAN         http://${ip}:${config.httpPort}\n`);
-  process.stdout.write(`  JT/T 808    0.0.0.0:${config.jt808Port}   (dashcam control + telemetry)\n`);
-  process.stdout.write(`  JT/T 1078   0.0.0.0:${config.jt1078Port}   (RTP-over-TCP media in)\n`);
-  process.stdout.write(`  RTSP        rtsp://${ip}:${config.rtspPort}/cam1  ·  /cam2\n`);
-  process.stdout.write(`  WebRTC      http://${ip}:${config.webrtcPort}/cam1  ·  /cam2\n`);
-  process.stdout.write(`  HLS         http://${ip}:${config.hlsPort}/cam1/index.m3u8\n`);
-  process.stdout.write(`  MediaMTX    ${mmStatus.state}${mmStatus.error ? ` (${mmStatus.error})` : ''}\n`);
-  process.stdout.write(`  SMS setup   ${pairing.smsTemplates().tcpServer}\n`);
-  process.stdout.write(`  Data dir    ${config.dataDir}\n`);
-  process.stdout.write(`\x1b[36m${line}\x1b[0m\n\n`);
+  safeWrite(`\n\x1b[36m${line}\x1b[0m\n`);
+  safeWrite('\x1b[1m  FleetCam Studio · PC Companion Gateway\x1b[0m\n');
+  safeWrite(`\x1b[36m${line}\x1b[0m\n`);
+  safeWrite(`  Dashboard   http://localhost:${config.httpPort}\n`);
+  safeWrite(`  LAN         http://${ip}:${config.httpPort}\n`);
+  safeWrite(`  JT/T 808    0.0.0.0:${config.jt808Port}   (dashcam control + telemetry)\n`);
+  safeWrite(`  JT/T 1078   0.0.0.0:${config.jt1078Port}   (RTP-over-TCP media in)\n`);
+  safeWrite(`  RTSP        rtsp://${ip}:${config.rtspPort}/cam1  ·  /cam2\n`);
+  safeWrite(`  WebRTC      http://${ip}:${config.webrtcPort}/cam1  ·  /cam2\n`);
+  safeWrite(`  HLS         http://${ip}:${config.hlsPort}/cam1/index.m3u8\n`);
+  safeWrite(`  MediaMTX    ${mmStatus.state}${mmStatus.error ? ` (${mmStatus.error})` : ''}\n`);
+  safeWrite(`  SMS setup   ${pairing.smsTemplates().tcpServer}\n`);
+  safeWrite(`  Data dir    ${config.dataDir}\n`);
+  safeWrite(`\x1b[36m${line}\x1b[0m\n\n`);
 
   // ---- Onboarding: what is still missing, in one place ----
   const checklist = onboardingReport(config, state, mediamtx, bridge, tunnel);
   if (checklist.nextAction) {
-    process.stdout.write(`\x1b[33m  Next step   ${checklist.nextAction.title}\x1b[0m\n`);
-    process.stdout.write(`              ${checklist.nextAction.why}\n`);
+    safeWrite(`\x1b[33m  Next step   ${checklist.nextAction.title}\x1b[0m\n`);
+    safeWrite(`              ${checklist.nextAction.why}\n`);
     if (checklist.nextAction.payload) {
-      process.stdout.write(`              \x1b[1m${checklist.nextAction.payload}\x1b[0m\n`);
+      safeWrite(`              \x1b[1m${checklist.nextAction.payload}\x1b[0m\n`);
     }
-    process.stdout.write(`\x1b[36m${line}\x1b[0m\n\n`);
+    safeWrite(`\x1b[36m${line}\x1b[0m\n\n`);
   }
 
   // ---- Desktop shell: a real window + tray instead of "open localhost" ----
@@ -168,6 +202,7 @@ async function main(): Promise<void> {
     shell = await openShell({
       url: dashUrl,
       title: 'FleetCam Studio',
+      dataDir: config.dataDir,
       tray: process.env.FLEETCAM_NO_TRAY !== '1',
       log: (level, message) => (level === 'warn' ? log.warn(message) : log.info(message)),
       onWindowClosed: () => {
@@ -179,11 +214,11 @@ async function main(): Promise<void> {
         }
       },
     });
-    process.stdout.write(`  Desktop     ${shell.mode}${shell.mode === 'none' ? ` (${shell.detail})` : ''}\n`);
+    safeWrite(`  Desktop     ${shell.mode}${shell.mode === 'none' ? ` (${shell.detail})` : ''}\n`);
     if (shell.mode === 'none') {
-      process.stdout.write(`              open http://localhost:${config.httpPort} in a browser\n`);
+      safeWrite(`              open http://localhost:${config.httpPort} in a browser\n`);
     }
-    process.stdout.write(`\x1b[36m${line}\x1b[0m\n\n`);
+    safeWrite(`\x1b[36m${line}\x1b[0m\n\n`);
   }
 
   let shuttingDown = false;
@@ -200,8 +235,14 @@ async function main(): Promise<void> {
     tunnel.stop();
     network.stop();
     mediamtx.stop();
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 3000).unref();
+    server.close(() => {
+      fileLog.close();
+      process.exit(0);
+    });
+    setTimeout(() => {
+      fileLog.close();
+      process.exit(0);
+    }, 3000).unref();
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
@@ -217,6 +258,20 @@ function expressStatic(root: string, opts?: Record<string, unknown>) {
 }
 
 main().catch((err: Error) => {
-  log.error(`fatal: ${err.stack ?? err.message}`);
-  process.exit(1);
+  const message = err?.message ?? String(err);
+  log.error(`fatal: ${err.stack ?? message}`);
+  const dataDir = defaultDataDir();
+  const logPath = path.join(dataDir, 'fleetcam.log');
+  // Packaged = nobody is watching a console. Show the failure.
+  if (IS_PACKAGED) showErrorDialog('FleetCam could not start', message, logPath);
+  setTimeout(() => process.exit(1), IS_PACKAGED ? 500 : 0);
 });
+
+/** stdout that cannot throw when no console is attached (packaged .exe). */
+function safeWrite(text: string): void {
+  try {
+    if (process.stdout.writable) process.stdout.write(text);
+  } catch {
+    /* no console */
+  }
+}

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
+import { binDir, defaultDataDir } from './desktop/runtime';
 
 export interface GatewayConfig {
   httpPort: number;
@@ -45,7 +46,8 @@ function randomToken(): string {
 }
 
 export function loadConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfig {
-  const dataDir = process.env.FLEETCAM_DATA_DIR || path.resolve(process.cwd(), 'data');
+  // Packaged installs read/write under %PROGRAMDATA%, source runs under ./data.
+  const dataDir = defaultDataDir();
   const isWin = os.platform() === 'win32';
   const base: GatewayConfig = {
     httpPort: num('HTTP_PORT', 3000),
@@ -59,10 +61,11 @@ export function loadConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfi
     authToken: process.env.AUTH_TOKEN || randomToken(),
     apiKey: process.env.API_KEY || '',
     dataDir,
+    // Anchored to the executable, never to cwd: a Start-menu shortcut can be
+    // launched from any working directory.
     mediamtxPath:
-      process.env.MEDIAMTX_PATH ||
-      path.join(process.cwd(), isWin ? 'bin/mediamtx.exe' : 'bin/mediamtx'),
-    ffmpegPath: process.env.FFMPEG_PATH || (isWin ? path.join(process.cwd(), 'bin/ffmpeg.exe') : 'ffmpeg'),
+      process.env.MEDIAMTX_PATH || path.join(binDir(), isWin ? 'mediamtx.exe' : 'mediamtx'),
+    ffmpegPath: process.env.FFMPEG_PATH || (isWin ? path.join(binDir(), 'ffmpeg.exe') : 'ffmpeg'),
     advertise: bool('MDNS_ADVERTISE', true),
     tunnelMode: (process.env.TUNNEL_MODE as GatewayConfig['tunnelMode']) || 'none',
     tunnelCommand: process.env.TUNNEL_COMMAND || '',
