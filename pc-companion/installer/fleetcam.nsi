@@ -245,3 +245,13 @@ Function un.StopRunning
   nsExec::ExecToLog 'taskkill /IM ${APP_EXE} /F'
   Sleep 600
 FunctionEnd
+
+; Uninstall-side firewall cleanup. NSIS needs an explicit un.* counterpart for
+; every helper called from the uninstall section: the installer aborts at
+; compile time otherwise ("resolving uninstall function"), which is how this was
+; caught.
+Function un.RemoveFirewallRules
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="FleetCam JT/T 808"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="FleetCam JT/T 1078"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="FleetCam Dashboard"'
+FunctionEnd

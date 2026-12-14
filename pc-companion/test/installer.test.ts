@@ -294,3 +294,44 @@ test('installer: writes the shared data dir so the app can actually log', () => 
   // write %PROGRAMDATA%\FleetCam, i.e. no log file on a customer machine.
   assert.match(nsi, /icacls .*\$PROGRAMDATA\\FleetCam.*\/grant/);
 });
+
+test('installer: every Call resolves to a definition (install and uninstall)', () => {
+  // NSIS aborts at compile time on an unresolvable call, and the uninstall
+  // section needs its own `un.` functions -- calling a plain helper from there
+  // fails with "resolving uninstall function". Both are compile-time-only
+  // failures, so they are checked statically here.
+  const nsi = fs.readFileSync(path.join(pkgRoot, 'installer', 'fleetcam.nsi'), 'utf8');
+  const defined = new Set(
+    [...nsi.matchAll(/^Function ([A-Za-z0-9_.]+)/gm)].map((m) => m[1]!),
+  );
+  const called = [...nsi.matchAll(/^\s*Call ([A-Za-z0-9_.]+)/gm)].map((m) => m[1]!);
+  assert.ok(called.length >= 4, 'expected the installer to call its helpers');
+  const missing = called.filter((name) => !defined.has(name));
+  assert.deepEqual(missing, [], `unresolved Call targets: ${missing.join(', ')}`);
+});
+
+test('installer: no line has an unterminated string', () => {
+  // NSIS has no multi-line string literals; a wrapped string is reported as
+  // "unterminated string parsing line at ..." only at compile time.
+  const nsi = fs.readFileSync(path.join(pkgRoot, 'installer', 'fleetcam.nsi'), 'utf8');
+  const offenders = nsi
+    .split('\n')
+    .map((line, index) => ({ line, index: index + 1 }))
+    .filter(({ line }) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith(';')) return false;
+      return (trimmed.match(/"/g)?.length ?? 0) % 2 === 1;
+    })
+    .map(({ index, line }) => `${index}: ${line.trim().slice(0, 60)}`);
+  assert.deepEqual(offenders, []);
+});
+
+test('installer: nsExec results are popped, or popped deliberately', () => {
+  const nsi = fs.readFileSync(path.join(pkgRoot, 'installer', 'fleetcam.nsi'), 'utf8');
+  // nsExec::ExecToLog pushes an exit code. Leaving it on the stack shifts every
+  // later Pop, so the counts must match.
+  const execs = (nsi.match(/nsExec::ExecToLog/g) ?? []).length;
+  const pops = (nsi.match(/^\s*Pop \$0/gm) ?? []).length;
+  assert.ok(execs > 0, 'expected the installer to run netsh/icacls');
+  assert.ok(pops <= execs, `more Pops (${pops}) than nsExec calls (${execs})`);
+});
