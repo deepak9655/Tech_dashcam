@@ -119,11 +119,15 @@ jobs:
           # the first version of this check failed the job instead of the build.)
           & (Join-Path $nsis 'makensis.exe') /VERSION
 
+      # Assert the compiler is *reachable*, not that its banner parses: NSIS
+      # versions differ on whether /VERSION is supported, and a usage banner
+      # exits non-zero — which failed the gate twice while the tool was fine.
+      # dist.ts locates makensis by absolute path too, so this is a fast fail.
       - name: Verify NSIS is available
         shell: bash
         run: |
           set -o pipefail
-          makensis /VERSION 2>&1 | tee nsis.log
+          { command -v makensis || ls "/c/Program Files (x86)/NSIS/makensis.exe"; } 2>&1 | tee nsis.log
 
       - name: Build FleetCam.exe + installer
         shell: bash
