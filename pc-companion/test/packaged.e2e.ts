@@ -221,25 +221,25 @@ async function main(): Promise<void> {
     if (child.exitCode === null) child.kill('SIGKILL');
   }
 
-  // ---- Second instance must fail with an explanation, not a stack trace ----
+  // ---- Second instance: reveal the running one, do not start a rival ----
+  //
+  // This is the "I double-clicked the icon again" case. The second launch must
+  // notice the first by its /health marker, say so, and exit 0 without binding
+  // a rival gateway (which would fight over 7808/7107).
   trace('second-instance phase');
   const held2 = await holdPort();
   const port2 = held2.port;
-  // MUST release before handing the port to the app: a reserved-but-held socket
-  // is exactly the port conflict we are about to test for, so leaving it open
-  // made the app die with the error we were intending to produce on purpose.
   held2.release();
   trace(`reserved and released port ${port2}`);
+  const firstData = fs.mkdtempSync(path.join(os.tmpdir(), 'fleetcam-a-'));
   const first = start(dir, {
     ...process.env,
     FLEETCAM_NO_WINDOW: '1',
     FLEETCAM_NO_TRAY: '1',
     HTTP_PORT: String(port2),
-    FLEETCAM_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'fleetcam-a-')),
+    FLEETCAM_DATA_DIR: firstData,
   });
   trace('first instance starting');
-  // 60s: a cold packaged start on a loaded Windows runner can be slow, but a
-  // hang must still be reported as a failure rather than stalling the job.
   const firstUp = await waitForOwnServer(port2, 60_000);
   trace(`first instance up=${firstUp}`);
   check('first instance of the pair is up', firstUp);
@@ -253,23 +253,17 @@ async function main(): Promise<void> {
       HTTP_PORT: String(port2),
       FLEETCAM_DATA_DIR: secondData,
     });
-    let secondErr = '';
-    second.stdout?.on('data', (d: Buffer) => {
-      secondErr += d.toString();
-    });
-    second.stderr?.on('data', (d: Buffer) => {
-      secondErr += d.toString();
-    });
     trace('second instance starting');
-    const exited = await new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => resolve(false), 25_000);
-      second.on('exit', () => {
+    const exitCode = await new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => resolve(-1), 30_000);
+      second.on('exit', (code) => {
         clearTimeout(timer);
-        resolve(true);
+        resolve(code);
       });
     });
-    trace(`second exited=${exited}`);
-    check('a second instance on the same port exits instead of hanging', exited);
+    trace(`second exit code=${exitCode}`);
+    check('a second instance exits promptly instead of hanging', exitCode !== -1);
+    check('the second instance exits successfully (it is not an error)', exitCode === 0, `(code ${exitCode})`);
 
     const secondLog = path.join(secondData, 'fleetcam.log');
     const deadline = Date.now() + 4000;
@@ -277,25 +271,79 @@ async function main(): Promise<void> {
     while (Date.now() < deadline) {
       if (fs.existsSync(secondLog)) {
         secondLogText = fs.readFileSync(secondLog, 'utf8');
-        if (secondLogText.includes('Port')) break;
+        if (secondLogText.includes('already running')) break;
       }
       await new Promise((r) => setTimeout(r, 100));
     }
+    // The message must name the URL to open, because that is the whole point:
+    // the user clicked the icon and should end up looking at the running app.
     check(
-      'port conflict is explained in plain language',
-      /Port \d+ is already in use/.test(secondLogText),
-      secondLogText.slice(-300),
+      'the second instance reports the running URL',
+      secondLogText.includes(`already running`) && secondLogText.includes(`localhost:${port2}`),
+      secondLogText.slice(-400),
     );
-    check(
-      'port conflict points at the notification area',
-      secondLogText.includes('notification area'),
-      secondLogText.slice(-300),
-    );
+    // And it must not have taken a port of its own.
+    const rivalLog = path.join(secondData, 'fleetcam.log');
+    const rivalText = fs.existsSync(rivalLog) ? fs.readFileSync(rivalLog, 'utf8') : '';
+    check('the second instance does not start a rival dashboard', !rivalText.includes('Dashboard   http://localhost:'));
+
+    const stillUp = await waitForHttp(port2, 5_000);
+    check('the first instance keeps serving after the second exits', stillUp);
     second.kill('SIGKILL');
   }
   first.kill('SIGTERM');
   await new Promise((r) => setTimeout(r, 400));
   if (first.exitCode === null) first.kill('SIGKILL');
+
+  // ---- An unrelated program holding the port: FleetCam moves, it does not die ----
+  trace('port-conflict-with-other-program phase');
+  const held3 = await holdPort();
+  const port3 = held3.port;
+  held3.release();
+  // A plain HTTP server that answers /health with something that is NOT ours.
+  const squatter = net.createServer((socket) => {
+    socket.once('data', () => {
+      socket.end('HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{"ok":true}');
+    });
+  });
+  await new Promise<void>((resolve) => squatter.listen(port3, '0.0.0.0', resolve));
+  const movedData = fs.mkdtempSync(path.join(os.tmpdir(), 'fleetcam-moved-'));
+  const moved = start(dir, {
+    ...process.env,
+    FLEETCAM_NO_WINDOW: '1',
+    FLEETCAM_NO_TRAY: '1',
+    HTTP_PORT: String(port3),
+    FLEETCAM_DATA_DIR: movedData,
+  });
+  try {
+    // It should land on port3+1 and serve there.
+    const movedUp = await waitForHttp(port3 + 1, 45_000);
+    check('FleetCam starts on the next free port when another program holds the configured one', movedUp);
+    if (movedUp) {
+      const health = await fetch(`http://127.0.0.1:${port3 + 1}/health`).then((r) => r.json()) as Record<string, unknown>;
+      check('the moved instance is really FleetCam', health.app === 'fleetcam-companion', JSON.stringify(health));
+    }
+    const movedLog = path.join(movedData, 'fleetcam.log');
+    const deadline2 = Date.now() + 4000;
+    let movedText = '';
+    while (Date.now() < deadline2) {
+      if (fs.existsSync(movedLog)) {
+        movedText = fs.readFileSync(movedLog, 'utf8');
+        if (movedText.includes('dashboard moved')) break;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    check(
+      'the move is logged with the port it moved to',
+      movedText.includes(`dashboard moved to http://localhost:${port3 + 1}`),
+      movedText.slice(-400),
+    );
+  } finally {
+    moved.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 400));
+    if (moved.exitCode === null) moved.kill('SIGKILL');
+    squatter.close();
+  }
 
   trace('phases complete');
   assert.ok(true, stdout + stderr);

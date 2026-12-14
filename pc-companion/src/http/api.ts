@@ -84,7 +84,17 @@ export function buildApi(deps: ApiDeps): express.Express {
   });
 
   app.get('/health', (_req, res) => {
-    res.json({ ok: true, uptimeSec: Math.floor((Date.now() - state.startedAt) / 1000), version: '1.0.0' });
+    // `app` + `dataDir` let a starting instance tell "another FleetCam already
+    // owns this port" apart from "some unrelated program is on 3000". Without
+    // that, an installed double-click could only fail with an error the user
+    // cannot act on.
+    res.json({
+      ok: true,
+      app: 'fleetcam-companion',
+      uptimeSec: Math.floor((Date.now() - state.startedAt) / 1000),
+      version: '1.0.0',
+      dataDir: config.dataDir,
+    });
   });
 
   app.get('/api/snapshot', (_req, res) => {

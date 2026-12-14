@@ -29,6 +29,15 @@ export interface ShellOptions {
   log?: (level: 'info' | 'warn', message: string) => void;
   /** Data directory, so the tray's "Open data folder" points at real data. */
   dataDir?: string;
+  /**
+   * Leave the window process running when this process exits.
+   *
+   * Used by the "FleetCam is already running" path: the second launch opens a
+   * window onto the *existing* gateway and immediately exits, so it must not
+   * take the window down with it (which a non-detached child would do when the
+   * parent's stdio closes).
+   */
+  detach?: boolean;
 }
 
 export interface ShellHandle {
@@ -81,7 +90,12 @@ export function windowAvailability(): { ok: boolean; reason: string; binary: str
   return { ok: true, reason: 'available', binary };
 }
 
-function spawnWindow(opts: ShellOptions, binary: string, log: NonNullable<ShellOptions['log']>): Promise<ChildProcess> {
+function spawnWindow(
+  opts: ShellOptions,
+  binary: string,
+  log: NonNullable<ShellOptions['log']>,
+  detached = false,
+): Promise<ChildProcess> {
   // The webview binary takes `/flag` on Windows and `--flag` elsewhere.
   const flag = process.platform === 'win32' ? '/' : '--';
   const args = [
@@ -90,7 +104,7 @@ function spawnWindow(opts: ShellOptions, binary: string, log: NonNullable<ShellO
     `${flag}width`, String(opts.width ?? 1440),
     `${flag}height`, String(opts.height ?? 920),
   ];
-  const child = spawn(binary, args, { stdio: 'inherit', windowsHide: false });
+  const child = spawn(binary, args, { stdio: 'inherit', windowsHide: false, detached });
   child.on('error', (err) => log('warn', `window process error: ${err.message}`));
   return Promise.resolve(child);
 }
@@ -155,7 +169,7 @@ export async function openShell(opts: ShellOptions): Promise<ShellHandle> {
 
   let child: ChildProcess;
   try {
-    child = await spawnWindow(opts, availability.binary!, log);
+    child = await spawnWindow(opts, availability.binary!, log, opts.detach === true);
   } catch (err) {
     log('warn', `could not open window: ${(err as Error).message}`);
     if (trayWanted) trayChild = startTray(opts, log);
@@ -168,6 +182,7 @@ export async function openShell(opts: ShellOptions): Promise<ShellHandle> {
   const close = () => {
     if (closed) return;
     closed = true;
+    if (opts.detach) return; // the window outlives this process on purpose
     try {
       if (!child.killed) child.kill();
     } catch {

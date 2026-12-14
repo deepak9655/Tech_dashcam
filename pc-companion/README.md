@@ -275,7 +275,7 @@ Replies are `{ "type": "ack", "id": "abc", "data": {...} }` or
 ## Tests
 
 ```bash
-npm test      # 63 unit tests (protocol, PE/icon/installer, paths, onboarding rules)
+npm test      # 75 unit tests (protocol, PE/icon/installer, paths, port selection, onboarding)
 npm run smoke # 37-check end-to-end run against a live gateway + simulator
 ```
 
