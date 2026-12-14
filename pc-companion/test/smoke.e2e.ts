@@ -39,16 +39,33 @@ function check(name: string, cond: boolean, detail = ''): void {
   }
 }
 
-async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.listen(0, '127.0.0.1', () => {
-      const port = (srv.address() as net.AddressInfo).port;
-      srv.close(() => resolve(port));
-    });
-    srv.on('error', reject);
+/**
+ * Ask the OS for a port by binding, and keep it bound.
+ *
+ * The naive version (listen on 0, read the port, close) is a time-of-check /
+ * time-of-use race: once released, the kernel may hand the same ephemeral port
+ * to a concurrent connect() — the simulator dials out constantly — and the later
+ * listen() dies with EADDRINUSE. That is how a main-branch run went red on Linux
+ * while the identical commit was green on the PR.
+ *
+ * Holding the socket until the caller needs the port shrinks the window to the
+ * gap between close() and the real listen(), which is the best a test can do.
+ * The HTTP/WS port is different: it is handed straight to express, so no release
+ * is needed at all.
+ */
+async function holdPort(): Promise<{ port: number; release: () => Promise<void> }> {
+  const srv = net.createServer();
+  await new Promise<void>((resolve, reject) => {
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => resolve());
   });
+  const port = (srv.address() as net.AddressInfo).port;
+  return {
+    port,
+    release: () => new Promise<void>((resolve) => srv.close(() => resolve())),
+  };
 }
+
 
 function get(port: number, pathname: string): Promise<{ status: number; json: Record<string, unknown> }> {
   return new Promise((resolve, reject) => {
@@ -121,17 +138,31 @@ function subscribeWs(port: number): Promise<{ ws: WebSocket; events: Array<Recor
 async function main(): Promise<void> {
   console.log(`\n${COLORS.dim}FleetCam gateway end-to-end smoke test${COLORS.reset}\n`);
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleetcam-smoke-'));
-  const httpPort = await freePort();
-  const jt808Port = await freePort();
-  const jt1078Port = await freePort();
+
+  // Hold each port until the moment it is bound: releasing early lets the OS
+  // reuse it and the real listen() then fails with EADDRINUSE.
+  const httpHold = await holdPort();
+  const jt808Hold = await holdPort();
+  const jt1078Hold = await holdPort();
+  const httpPort = httpHold.port;
+  const jt808Port = jt808Hold.port;
+  const jt1078Port = jt1078Hold.port;
+
+  // Media ports are only advertised in the pairing payload; nothing in this
+  // test binds them, so a plain probe is enough.
+  const mediaPort = async (): Promise<number> => {
+    const hold = await holdPort();
+    await hold.release();
+    return hold.port;
+  };
 
   const config = loadConfig({
     httpPort,
     jt808Port,
     jt1078Port,
-    rtspPort: await freePort(),
-    webrtcPort: await freePort(),
-    hlsPort: await freePort(),
+    rtspPort: await mediaPort(),
+    webrtcPort: await mediaPort(),
+    hlsPort: await mediaPort(),
     dataDir,
     mediamtxPath: path.join(dataDir, 'missing-mediamtx'),
     ffmpegPath: 'ffmpeg-not-installed',
@@ -162,13 +193,17 @@ async function main(): Promise<void> {
   const commands = new CommandService(config, state, jt808);
   bridge.start();
 
+  // Released immediately before each bind.
+  await jt808Hold.release();
   await jt808.listen(jt808Port);
+  await jt1078Hold.release();
   await jt1078.listen(jt1078Port);
 
   const app = buildApi({ config, state, commands, pairing, jt808, jt1078, mediamtx, bridge, recorder, network, tunnel });
   const server = http.createServer(app);
   const wsHub = new WsHub(state, commands, pairing);
   wsHub.attach(server);
+  await httpHold.release();
   await new Promise<void>((resolve) => server.listen(httpPort, '127.0.0.1', resolve));
 
   // ---- REST surface ----
