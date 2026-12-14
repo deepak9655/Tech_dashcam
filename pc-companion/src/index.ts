@@ -19,6 +19,7 @@ import { buildApi } from './http/api';
 import { WsHub } from './http/wsHub';
 import { openShell } from './desktop/shell';
 import { onboardingReport } from './http/api';
+import { bindWithFallback } from './http/portSelection';
 import {
   IS_PACKAGED,
   appRoot,
@@ -110,20 +111,78 @@ async function main(): Promise<void> {
 
   const server = http.createServer(app);
   const wsHub = new WsHub(state, commands, pairing);
-  wsHub.attach(server);
 
   // ---- Bind the dashboard port before anything that can fail independently ----
-  // This is deliberately the first *listener*: "another copy is already running"
-  // is the most common real-world startup failure, and a packaged app must be
-  // able to show a dialog for it instead of dying on some later socket.
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', (err: NodeJS.ErrnoException) => {
-      const friendly = describePortFailure(config.httpPort, err);
-      log.error(friendly);
-      reject(new Error(friendly));
-    });
-    server.listen(config.httpPort, '0.0.0.0', resolve);
+  //
+  // "Port 3000 already in use" used to be a hard stop, which for a double-clicked
+  // app is a dead end: the only cure was an environment variable. Now the two
+  // cases are separated — if another FleetCam owns the port we activate that one
+  // instead of starting a rival, and if an unrelated program owns it we simply
+  // take the next free port and say so.
+  const bind = await bindWithFallback(server, {
+    preferred: config.httpPort,
+    host: '0.0.0.0',
+    onSkip: (port, owner) => {
+      // Only report a genuine fallback here. When another FleetCam holds the
+      // port the outcome is "activate it", not "try the next one", and logging
+      // "trying the next one" next to that is simply wrong.
+      if (owner.kind === 'fleetcam') {
+        log.info(`port ${port} is held by another FleetCam instance`);
+      } else {
+        log.warn(`port ${port} is in use by another program — trying the next one`);
+      }
+    },
   });
+
+  if (!bind.error && bind.existing) {
+    // Same user clicked the icon twice, or a shortcut while it was running.
+    // Bring the running instance forward rather than fighting it for JT/T ports.
+    log.info(`FleetCam is already running at ${bind.existing.url} — opening that window instead`);
+    safeWrite(`\n  FleetCam is already running: ${bind.existing.url}\n\n`);
+    if (process.env.FLEETCAM_NO_WINDOW !== '1') {
+      // A separate process opens the window on the existing gateway; the second
+      // gateway exits so it cannot double-bind 7808/7107.
+      try {
+        await openShell({
+          url: bind.existing.url,
+          title: 'FleetCam Studio',
+          tray: false,
+          detach: true,
+          dataDir: bind.existing.dataDir ?? config.dataDir,
+        });
+      } catch {
+        /* opening the window is best-effort */
+      }
+    }
+    // Flush the log before exiting. process.exit() truncates a pending
+    // WriteStream, and this line ("already running at ...") is the only
+    // explanation a user or a support call gets -- verified by the packaged
+    // e2e, which found it missing on Windows.
+    const finish = (): void => {
+      fileLog.close();
+      setTimeout(() => process.exit(0), process.env.FLEETCAM_NO_WINDOW === '1' ? 20 : 500);
+    };
+    finish();
+    return;
+  }
+
+  if (bind.error) {
+    const friendly = bind.skipped.length
+      ? `Port ${config.httpPort} is already in use. ${bind.error}. FleetCam may already be running — look for its icon in the notification area (bottom-right of the taskbar).`
+      : bind.error;
+    log.error(friendly);
+    throw new Error(friendly);
+  }
+
+  if (bind.changed) {
+    config.httpPort = bind.port;
+    log.warn(`dashboard moved to http://localhost:${bind.port} (port ${bind.skipped.join(', ')} was busy)`);
+  }
+
+  // Attach the WebSocket hub only once the port is settled. Attaching earlier
+  // makes `ws` emit its own "listen EADDRINUSE" for every failed attempt, which
+  // reads like a fatal error in the log while the app is in fact recovering.
+  wsHub.attach(server);
 
 
   // ---- MediaMTX: ffmpeg publishers need the RTSP endpoint present ----
@@ -264,7 +323,19 @@ main().catch((err: Error) => {
   const logPath = path.join(dataDir, 'fleetcam.log');
   // Packaged = nobody is watching a console. Show the failure.
   if (IS_PACKAGED) showErrorDialog('FleetCam could not start', message, logPath);
-  setTimeout(() => process.exit(1), IS_PACKAGED ? 500 : 0);
+  // Flush the log before dying: the fatal message is the thing a technician
+  // reads, and process.exit() would truncate it.
+  setTimeout(
+    () => {
+      try {
+        setFileSink(null);
+      } catch {
+        /* ignore */
+      }
+      process.exit(1);
+    },
+    IS_PACKAGED ? 500 : 50,
+  );
 });
 
 /** stdout that cannot throw when no console is attached (packaged .exe). */

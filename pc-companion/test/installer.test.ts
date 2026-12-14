@@ -189,17 +189,23 @@ test('logging: file sink writes lines and survives a bad directory', async () =>
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log-'));
   const sink = runtime.enableFileLogging(dir);
   sink.write('hello from the test');
-  // WriteStream flushes asynchronously: yield to the event loop (a busy-wait
-  // would block the very I/O we are waiting for).
-  const logFile = path.join(dir, 'fleetcam.log');
-  const deadline = Date.now() + 3000;
-  while (Date.now() < deadline) {
-    if (fs.existsSync(logFile) && fs.readFileSync(logFile, 'utf8').includes('hello from the test')) break;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
   sink.close();
-  const contents = fs.readFileSync(logFile, 'utf8');
-  assert.match(contents, /hello from the test/);
+  const logFile = path.join(dir, 'fleetcam.log');
+  // Writes are buffered and flushed synchronously on close, so the line is on
+  // disk the moment close() returns — no event loop turn required. That is the
+  // property the "already running" exit path depends on.
+  assert.match(fs.readFileSync(logFile, 'utf8'), /hello from the test/);
+
+  // Writes are unbuffered: a line written while the app is still running must
+  // already be readable. (Buffering meant `fleetcam.log` stayed empty until
+  // shutdown, so the tray's "View log" showed nothing on a live install.)
+  const sink2 = runtime.enableFileLogging(dir, 'second.log');
+  sink2.write('visible immediately');
+  assert.match(fs.readFileSync(path.join(dir, 'second.log'), 'utf8'), /visible immediately/);
+  sink2.close();
+
+  // Writing after close must be ignored, not throw or recreate the file.
+  assert.doesNotThrow(() => sink.write('after close'));
 
   // An unwritable directory must degrade, not crash or hang the gateway.
   // (A read-only dir is used rather than a path under /proc, which blocks

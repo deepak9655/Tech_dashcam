@@ -130,9 +130,24 @@ Open `%PROGRAMDATA%\FleetCam\fleetcam.log` and look at the last lines. If
 FleetCam could not start, it shows a message box with the reason and this path.
 
 **"Port 3000 is already in use."**
-A copy is already running — check the notification area. Otherwise another
-program holds 3000; set a different port via the `HTTP_PORT` environment
-variable (Advanced → System Properties → Environment Variables).
+You should not need to see this any more — FleetCam now handles both cases by
+itself:
+
+- **FleetCam is already running** (you clicked the icon twice, or started it
+  from a shortcut while it was open): the second launch detects the running
+  copy by its `/health` signature, opens a window onto *that* gateway, and
+  exits. You just see the app.
+- **Another program holds 3000** (a corporate agent, a local dev server):
+  FleetCam takes the next free port — 3001, 3002, … up to 3010 — logs the move,
+  and shows the port it chose in the window.
+
+If it still refuses to start, the log names the exact reason. `HTTP_PORT`
+(Advanced → System Properties → Environment Variables) still forces a specific
+port when you want one.
+
+> If FleetCam has moved to 3001, remember the firewall rule in the installer
+> opens 3000. Add a rule for the new port if other PCs on the LAN need to reach
+> the dashboard; the camera ports (7808/7107) are unaffected.
 
 **The camera never appears.**
 1. Is the camera actually sending? Check the log for incoming JT/T 808 traffic.
