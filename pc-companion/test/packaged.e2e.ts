@@ -88,7 +88,10 @@ async function get(port: number, pathname: string): Promise<{ status: number; te
 function start(dir: string, env: NodeJS.ProcessEnv): ChildProcess {
   return spawn(path.join(dir, EXE), [], {
     cwd: dir,
-    env,
+    // FLEETCAM_NO_DIALOG: a failing start would otherwise open a modal message
+    // box and wait for a click that never comes, so the test would time out
+    // instead of observing the exit it is asserting on.
+    env: { ...env, FLEETCAM_NO_DIALOG: '1' },
     // No shell: the packaged app must work when launched exactly as a shortcut
     // or the installer's finish page would launch it.
     shell: false,
@@ -279,6 +282,9 @@ async function main(): Promise<void> {
   trace('phases complete');
   assert.ok(true, stdout + stderr);
   const total = passed + failures.length;
+  // Name the failures explicitly: CI annotations filter on keywords, and a bare
+  // "3 of 22 failed" is not actionable.
+  for (const name of failures) process.stdout.write(`failed: ${name}\n`);
   if (failures.length === 0) {
     process.stdout.write(`\x1b[32m${passed} checks passed\x1b[0m\n\n`);
     process.exit(0);

@@ -177,6 +177,18 @@ function rotateIfLarge(file: string, maxBytes: number): void {
  */
 export function showErrorDialog(title: string, message: string, logPath?: string): void {
   const body = logPath ? `${message}\n\nLog file:\n${logPath}` : message;
+  // A MessageBox waits for a click. In an unattended context (CI, a scheduled
+  // task, a server) nobody is there to click it, so the process would hang until
+  // the timeout instead of exiting -- which looks like a frozen app. Callers that
+  // cannot show UI set FLEETCAM_NO_DIALOG=1.
+  if (process.env.FLEETCAM_NO_DIALOG === '1') {
+    try {
+      process.stderr.write(`${title}: ${body}\n`);
+    } catch {
+      /* no console */
+    }
+    return;
+  }
   if (process.platform === 'win32') {
     const powershell = process.env.SystemRoot
       ? path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
