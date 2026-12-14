@@ -275,8 +275,8 @@ Replies are `{ "type": "ack", "id": "abc", "data": {...} }` or
 ## Tests
 
 ```bash
-npm test      # 36 unit tests (protocol + platform matrix + onboarding rules)
-npm run smoke # 33-check end-to-end run against a live gateway + simulator
+npm test      # 63 unit tests (protocol, PE/icon/installer, paths, onboarding rules)
+npm run smoke # 37-check end-to-end run against a live gateway + simulator
 ```
 
 `npm run smoke` boots the real servers on ephemeral ports, drives the simulator
