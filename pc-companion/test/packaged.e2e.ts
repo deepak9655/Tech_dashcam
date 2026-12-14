@@ -100,11 +100,29 @@ function start(dir: string, env: NodeJS.ProcessEnv): ChildProcess {
   });
 }
 
+/**
+ * Resolve the folder containing the packaged exe.
+ *
+ * `release` is the build output root and contains the app *and* a `stage/`
+ * subfolder that the installer is compiled from. Running against `stage` is what
+ * we want: it is the exact tree the installer ships, so a file missing from the
+ * stage but present in the build output would otherwise go unnoticed (that is
+ * precisely the drift that hid public/ and tray.ps1 earlier). A caller may still
+ * point at a specific folder.
+ */
+function resolveTargetDir(arg: string | undefined): string {
+  const root = path.resolve(arg ?? path.join(process.cwd(), 'release'));
+  const staged = path.join(root, 'stage');
+  if (fs.existsSync(path.join(staged, EXE))) return staged;
+  return root;
+}
+
 async function main(): Promise<void> {
-  const dir = path.resolve(process.argv[2] ?? path.join(process.cwd(), 'release'));
+  const dir = resolveTargetDir(process.argv[2]);
   const exe = path.join(dir, EXE);
 
   process.stdout.write(`\npackaged e2e — ${exe}\n\n`);
+  process.stdout.write(`  app root: ${dir}\n\n`);
   if (!fs.existsSync(exe)) {
     process.stdout.write(`\x1b[33m  skipped: no packaged binary at ${exe}\x1b[0m\n`);
     process.stdout.write('  run `npm run dist` first\n\n');
