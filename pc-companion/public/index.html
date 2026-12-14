@@ -1,0 +1,1326 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FleetCam Studio · PC Companion Gateway</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e7490'/%3E%3Cpath d='M14 40h36M20 26h24l-4 10H24z' stroke='%23e0f2fe' stroke-width='3.5' fill='none' stroke-linejoin='round'/%3E%3Ccircle cx='24' cy='46' r='4' fill='%23e0f2fe'/%3E%3Ccircle cx='40' cy='46' r='4' fill='%23e0f2fe'/%3E%3C/svg%3E" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #060a12;
+        --bg-2: #0b1220;
+        --panel: #0f172a;
+        --panel-2: #111c31;
+        --line: #1e2b45;
+        --line-2: #27364f;
+        --fg: #e6edf7;
+        --muted: #8296b3;
+        --dim: #5b6b85;
+        --accent: #22d3ee;
+        --accent-2: #0e7490;
+        --ok: #34d399;
+        --warn: #fbbf24;
+        --bad: #f87171;
+        --font: 'Inter var', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        --mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, 'SF Mono', Menlo, monospace;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: var(--font); }
+      body {
+        background-image:
+          radial-gradient(1100px 500px at 12% -10%, rgba(14, 116, 144, 0.28), transparent 60%),
+          radial-gradient(900px 480px at 100% 0%, rgba(79, 70, 229, 0.18), transparent 55%),
+          radial-gradient(700px 400px at 50% 110%, rgba(16, 185, 129, 0.09), transparent 60%);
+      }
+      a { color: var(--accent); text-decoration: none; }
+      button { font-family: inherit; }
+      ::-webkit-scrollbar { width: 10px; height: 10px; }
+      ::-webkit-scrollbar-thumb { background: #1e2a3f; border-radius: 8px; border: 2px solid var(--bg); }
+      ::-webkit-scrollbar-track { background: transparent; }
+
+      .app { display: grid; grid-template-columns: 224px 1fr; min-height: 100vh; }
+      .sidebar {
+        position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
+        border-right: 1px solid var(--line); background: rgba(8, 13, 22, 0.72); backdrop-filter: blur(14px);
+      }
+      .brand { display: flex; gap: 10px; align-items: center; padding: 18px 16px 14px; border-bottom: 1px solid var(--line); }
+      .brand .logo { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(145deg, #0e7490, #0891b2 60%, #22d3ee); box-shadow: 0 8px 24px -8px rgba(34, 211, 238, 0.55); }
+      .brand h1 { font-size: 14px; margin: 0; letter-spacing: 0.02em; font-weight: 650; }
+      .brand span { font-size: 10.5px; color: var(--muted); letter-spacing: 0.09em; text-transform: uppercase; }
+      .nav { padding: 12px 10px; display: flex; flex-direction: column; gap: 3px; }
+      .nav button {
+        display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 9px;
+        background: transparent; color: var(--muted); font-size: 13px; font-weight: 520; cursor: pointer; text-align: left;
+        transition: background 0.14s ease, color 0.14s ease;
+      }
+      .nav button:hover { background: rgba(148, 163, 184, 0.08); color: var(--fg); }
+      .nav button.active { background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), rgba(34, 211, 238, 0.03)); color: #a5f3fc; box-shadow: inset 2px 0 0 var(--accent); }
+      .nav .ico { width: 16px; height: 16px; opacity: 0.9; }
+      .side-foot { margin-top: auto; padding: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+      .conn { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
+      .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); box-shadow: 0 0 0 3px rgba(91, 107, 133, 0.15); }
+      .dot.on { background: var(--ok); box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16); }
+      .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.16); }
+      .dot.bad { background: var(--bad); box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.16); }
+      .pulse { animation: pulse 2s infinite; }
+      @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+      main { padding: 22px 26px 80px; max-width: 1560px; }
+      .topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 18px; flex-wrap: wrap; }
+      .topbar h2 { margin: 0 0 4px; font-size: 20px; font-weight: 640; letter-spacing: -0.01em; }
+      .topbar p { margin: 0; color: var(--muted); font-size: 12.5px; }
+      .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+      .chip {
+        display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+        border: 1px solid var(--line-2); background: rgba(17, 28, 49, 0.7); font-size: 11.5px; color: var(--muted);
+      }
+      .chip b { color: var(--fg); font-weight: 560; }
+      .chip.ok { border-color: rgba(52, 211, 153, 0.35); color: #6ee7b7; background: rgba(52, 211, 153, 0.08); }
+      .chip.warn { border-color: rgba(251, 191, 36, 0.35); color: #fcd34d; background: rgba(251, 191, 36, 0.08); }
+      .chip.bad { border-color: rgba(248, 113, 113, 0.35); color: #fca5a5; background: rgba(248, 113, 113, 0.08); }
+
+      .grid { display: grid; gap: 14px; }
+      .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .split-main { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; }
+
+      .card {
+        border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(180deg, rgba(17, 28, 49, 0.85), rgba(11, 18, 32, 0.9));
+        box-shadow: 0 20px 50px -40px rgba(0, 0, 0, 0.9); overflow: hidden;
+      }
+      .card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 15px; border-bottom: 1px solid var(--line); }
+      .card-h h3 { margin: 0; font-size: 12.5px; font-weight: 620; letter-spacing: 0.055em; text-transform: uppercase; color: #b7c6dd; }
+      .card-h .sub { font-size: 11px; color: var(--dim); }
+      .card-b { padding: 15px; }
+      .card-b.tight { padding: 10px 12px; }
+
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 13px; border-radius: 9px;
+        border: 1px solid var(--line-2); background: #14203a; color: var(--fg); font-size: 12.5px; font-weight: 540; cursor: pointer;
+        transition: transform 0.1s ease, background 0.14s ease, border-color 0.14s ease; white-space: nowrap;
+      }
+      .btn:hover { background: #1a2a48; border-color: #35486a; }
+      .btn:active { transform: translateY(1px); }
+      .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      .btn.primary { background: linear-gradient(180deg, #0891b2, #0e7490); border-color: #0e7490; color: #ecfeff; font-weight: 600; }
+      .btn.primary:hover { background: linear-gradient(180deg, #06b6d4, #0891b2); }
+      .btn.ghost { background: transparent; }
+      .btn.danger { border-color: rgba(248, 113, 113, 0.4); color: #fca5a5; background: rgba(248, 113, 113, 0.08); }
+      .btn.danger:hover { background: rgba(248, 113, 113, 0.16); }
+      .btn.sm { padding: 5px 9px; font-size: 11.5px; border-radius: 7px; }
+      .btn.icon { padding: 7px; width: 32px; }
+      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+      .field { display: grid; gap: 5px; }
+      .field label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); font-weight: 600; }
+      input, select, textarea {
+        width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-2); background: #0a1222; color: var(--fg);
+        font-family: inherit; font-size: 12.5px; outline: none;
+      }
+      input:focus, select:focus, textarea:focus { border-color: var(--accent-2); box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.12); }
+      .mono { font-family: var(--mono); font-size: 11.5px; }
+
+      .kbd { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 5px; background: #0a1222; border: 1px solid var(--line-2); color: #cbd5e1; }
+
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      th { text-align: left; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); padding: 7px 8px; border-bottom: 1px solid var(--line); font-weight: 600; }
+      td { padding: 8px; border-bottom: 1px solid rgba(30, 43, 69, 0.55); color: #cbd8ea; vertical-align: top; }
+      tr:hover td { background: rgba(34, 211, 238, 0.035); }
+
+      .video-shell { position: relative; background: #03070e; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid var(--line); }
+      .video-shell video { width: 100%; height: 100%; object-fit: contain; background: #03070e; display: block; }
+      .video-empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--dim); font-size: 12px; gap: 8px; pointer-events: none; }
+      .video-tag {
+        position: absolute; top: 9px; left: 9px; display: flex; gap: 7px; align-items: center; padding: 4px 9px; border-radius: 7px;
+        background: rgba(3, 7, 14, 0.72); backdrop-filter: blur(6px); font-size: 11px; font-weight: 580; border: 1px solid rgba(255, 255, 255, 0.07);
+      }
+      .video-stats {
+        position: absolute; bottom: 9px; right: 9px; padding: 4px 8px; border-radius: 6px; background: rgba(3, 7, 14, 0.75);
+        font-family: var(--mono); font-size: 10.5px; color: #a5f3fc; border: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .live-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: #fca5a5; }
+      .rec-dot { width: 6px; height: 6px; border-radius: 50%; background: #f87171; animation: pulse 1.4s infinite; }
+
+      .qr-wrap { display: grid; place-items: center; gap: 12px; }
+      .qr-box { padding: 10px; border-radius: 14px; background: #fff; box-shadow: 0 12px 40px -24px rgba(0, 0, 0, 0.9); }
+      .qr-box img { display: block; width: 208px; height: 208px; image-rendering: pixelated; }
+
+      .kv { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; font-size: 12px; }
+      .kv dt { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+      .kv dd { margin: 0; color: var(--fg); font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
+
+      .stat { padding: 13px 15px; }
+      .stat .label { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+      .stat .value { font-size: 23px; font-weight: 620; letter-spacing: -0.02em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+      .stat .foot { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+      .map-shell { position: relative; height: 300px; border-radius: 12px; overflow: hidden; background: #08111f; border: 1px solid var(--line); }
+      .map-shell svg { width: 100%; height: 100%; display: block; }
+      .map-pin { animation: pulse 2.4s infinite; }
+
+      .gauge { height: 6px; border-radius: 999px; background: #14203a; overflow: hidden; }
+      .gauge > i { display: block; height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+
+      .timeline { position: relative; height: 44px; border-radius: 9px; background: repeating-linear-gradient(90deg, #0a1222 0 1px, transparent 1px calc(100% / 12)); border: 1px solid var(--line); overflow: hidden; }
+      .timeline .clip { position: absolute; top: 6px; height: 32px; border-radius: 5px; background: linear-gradient(180deg, #0891b2, #0e7490); opacity: 0.92; }
+      .timeline .clip.alarm { background: linear-gradient(180deg, #f87171, #b91c1c); }
+      .timeline .ticks { position: absolute; inset: auto 0 -18px 0; display: flex; justify-content: space-between; font-family: var(--mono); font-size: 9.5px; color: var(--dim); }
+
+      .log {
+        font-family: var(--mono); font-size: 11px; line-height: 1.65; max-height: 300px; overflow: auto;
+        background: #05090f; border-radius: 10px; padding: 10px 12px; border: 1px solid var(--line);
+      }
+      .log div { white-space: pre-wrap; word-break: break-word; }
+      .log .t { color: #4b5b75; }
+      .log .debug { color: #64748b; }
+      .log .info { color: #93c5fd; }
+      .log .warn { color: #fbbf24; }
+      .log .error { color: #f87171; }
+
+      .tabs { display: flex; gap: 3px; padding: 3px; border-radius: 9px; background: #0a1222; border: 1px solid var(--line); }
+      .tabs button { padding: 5px 11px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer; font-weight: 540; }
+      .tabs button.active { background: #1b2b47; color: #e0f2fe; }
+
+      .banner { display: flex; gap: 11px; align-items: flex-start; padding: 12px 14px; border-radius: 11px; font-size: 12px; line-height: 1.55; }
+      .banner.info { background: rgba(34, 211, 238, 0.07); border: 1px solid rgba(34, 211, 238, 0.22); color: #a5f3fc; }
+      .banner.warn { background: rgba(251, 191, 36, 0.07); border: 1px solid rgba(251, 191, 36, 0.24); color: #fde68a; }
+      .banner.bad { background: rgba(248, 113, 113, 0.07); border: 1px solid rgba(248, 113, 113, 0.24); color: #fecaca; }
+
+      .copy-line { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #0a1222; border: 1px solid var(--line-2); }
+      .copy-line code { flex: 1; font-family: var(--mono); font-size: 11.5px; color: #a5f3fc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      .seg { display: inline-flex; padding: 2px; border-radius: 8px; background: #0a1222; border: 1px solid var(--line); }
+      .seg button { padding: 5px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer; }
+      .seg button.active { background: #1b2b47; color: #e0f2fe; }
+
+      .toast-host { position: fixed; right: 18px; bottom: 18px; display: grid; gap: 8px; z-index: 90; max-width: 380px; }
+      .toast {
+        padding: 11px 14px; border-radius: 10px; background: #0f172a; border: 1px solid var(--line-2); font-size: 12.5px;
+        box-shadow: 0 18px 40px -24px #000; animation: slide 0.22s ease;
+      }
+      .toast.bad { border-color: rgba(248, 113, 113, 0.45); }
+      .toast.ok { border-color: rgba(52, 211, 153, 0.45); }
+      @keyframes slide { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+      .hidden { display: none !important; }
+      .muted { color: var(--muted); }
+      .dim { color: var(--dim); }
+      .tiny { font-size: 11px; }
+      .sp-x { height: 14px; }
+      .fill { width: 100%; }
+      @media (max-width: 1180px) {
+        .app { grid-template-columns: 1fr; }
+        .sidebar { position: relative; height: auto; }
+        .nav { flex-direction: row; overflow-x: auto; }
+        .split-main, .cols-3, .cols-2 { grid-template-columns: 1fr; }
+        main { padding: 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="logo">
+            <svg width="20" height="20" viewBox="0 0 64 64" fill="none">
+              <path d="M14 40h36M20 26h24l-4 10H24z" stroke="#e0f2fe" stroke-width="4" stroke-linejoin="round" />
+              <circle cx="24" cy="47" r="4.5" fill="#e0f2fe" /><circle cx="40" cy="47" r="4.5" fill="#e0f2fe" />
+            </svg>
+          </div>
+          <div><h1>FleetCam Studio</h1><span>PC Companion</span></div>
+        </div>
+        <nav class="nav" id="nav">
+          <button data-view="console" class="active">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+            Console
+          </button>
+          <button data-view="playback">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l6 3.5-6 3.5z"/></svg>
+            Playback
+          </button>
+          <button data-view="network">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+            Network &amp; Tunnel
+          </button>
+          <button data-view="protocol">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h10M4 17h16"/></svg>
+            Protocol Lab
+          </button>
+          <button data-view="settings">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.9 1.2V21a2 2 0 11-4 0v-.1A1.7 1.7 0 007.1 19l-.1.1a2 2 0 11-2.8-2.8l.1-.1A1.7 1.7 0 003 15a2 2 0 010-4 1.7 1.7 0 001.2-2.9l-.1-.1a2 2 0 112.8-2.8l.1.1A1.7 1.7 0 009 4.6V4a2 2 0 114 0v.1A1.7 1.7 0 0016.9 5l.1-.1a2 2 0 112.8 2.8l-.1.1A1.7 1.7 0 0021 11a2 2 0 010 4z"/></svg>
+            Device settings
+          </button>
+        </nav>
+        <div class="side-foot">
+          <div class="conn"><span id="wsDot" class="dot"></span><span id="wsText">Connecting…</span></div>
+          <div class="conn"><span id="devDot" class="dot"></span><span id="devText">No device online</span></div>
+          <div class="conn"><span id="mediaDot" class="dot"></span><span id="mediaText">Media idle</span></div>
+          <div class="tiny dim" id="uptime">Uptime —</div>
+        </div>
+      </aside>
+
+      <main>
+        <div class="topbar">
+          <div>
+            <h2 id="viewTitle">Bench Console</h2>
+            <p id="viewSub">BSJ T98 · JT/T 808 + JT/T 1078 · zero-cloud local gateway</p>
+          </div>
+          <div class="chips" id="topChips"></div>
+        </div>
+
+        <!-- ============ CONSOLE ============ -->
+        <section data-panel="console">
+          <div class="grid split-main">
+            <div class="grid" style="gap:14px">
+              <div class="card">
+                <div class="card-h">
+                  <h3>Live Dual-Channel Monitor</h3>
+                  <div class="row">
+                    <div class="seg" id="qualitySeg">
+                      <button data-q="main" class="active">HD Main</button>
+                      <button data-q="sub">Data Saver</button>
+                    </div>
+                    <button class="btn sm primary" id="btnStartStream">Start stream</button>
+                    <button class="btn sm" id="btnStopStream">Stop</button>
+                  </div>
+                </div>
+                <div class="card-b">
+                  <div class="grid cols-2">
+                    <div>
+                      <div class="video-shell" id="cam1Shell">
+                        <video id="cam1" autoplay muted playsinline></video>
+                        <div class="video-empty" id="cam1Empty">
+                          <div style="font-size:22px">📷</div>
+                          <div>Front 1080p · waiting for 0x9101</div>
+                        </div>
+                        <div class="video-tag"><span class="dot on"></span>CH1 · FRONT</div>
+                        <div class="video-stats" id="cam1Stats">— fps · — kbps</div>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="video-shell" id="cam2Shell">
+                        <video id="cam2" autoplay muted playsinline></video>
+                        <div class="video-empty" id="cam2Empty">
+                          <div style="font-size:22px">🌙</div>
+                          <div>Cabin 720p IR · waiting for 0x9101</div>
+                        </div>
+                        <div class="video-tag"><span class="dot on"></span>CH2 · CABIN</div>
+                        <div class="video-stats" id="cam2Stats">— fps · — kbps</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="sp-x"></div>
+                  <div class="row" style="justify-content:space-between">
+                    <div class="row">
+                      <button class="btn sm" id="btnIntercom">🎙 Intercom</button>
+                      <button class="btn sm" id="btnSnapshot">📸 Snapshot</button>
+                      <button class="btn sm" id="btnRecord1">⏺ Rec CH1</button>
+                      <button class="btn sm" id="btnRecord2">⏺ Rec CH2</button>
+                    </div>
+                    <div class="tiny dim" id="mediaHealthLine">MediaMTX —</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h">
+                  <h3>Vehicle Telemetry</h3>
+                  <div class="sub" id="telemetryTs">no fix yet</div>
+                </div>
+                <div class="card-b">
+                  <div class="grid cols-2" style="gap:14px">
+                    <div class="map-shell" id="mapShell">
+                      <svg id="mapSvg" viewBox="-180 -90 360 180" preserveAspectRatio="xMidYMid slice">
+                        <defs>
+                          <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                            <path d="M20 0H0V20" fill="none" stroke="#12203a" stroke-width="0.5" />
+                          </pattern>
+                          <radialGradient id="glow"><stop offset="0%" stop-color="#22d3ee" stop-opacity="0.5"/><stop offset="100%" stop-color="#22d3ee" stop-opacity="0"/></radialGradient>
+                        </defs>
+                        <rect x="-180" y="-90" width="360" height="180" fill="#08111f" />
+                        <rect x="-180" y="-90" width="360" height="180" fill="url(#grid)" />
+                        <g id="mapTrail"></g>
+                        <g id="mapMarker" transform="translate(0,0)">
+                          <circle r="13" fill="url(#glow)" />
+                          <circle r="4.2" fill="#22d3ee" stroke="#061018" stroke-width="1.4" />
+                          <path id="mapArrow" d="M0 -11 L4.6 -2 L0 -4.2 L-4.6 -2 Z" fill="#a5f3fc" />
+                        </g>
+                        <text id="mapEmpty" x="0" y="6" text-anchor="middle" fill="#334155" font-size="7" font-family="ui-monospace, monospace">awaiting 0x0200 position report</text>
+                      </svg>
+                    </div>
+                    <div class="grid" style="gap:10px">
+                      <div class="grid cols-2" style="gap:10px">
+                        <div class="card" style="box-shadow:none"><div class="stat"><div class="label">Speed</div><div class="value" id="tSpeed">—</div><div class="foot">km/h GPS</div></div></div>
+                        <div class="card" style="box-shadow:none"><div class="stat"><div class="label">Ignition</div><div class="value" id="tAcc">—</div><div class="foot">ACC line</div></div></div>
+                      </div>
+                      <div class="card" style="box-shadow:none"><div class="card-b tight">
+                        <dl class="kv">
+                          <dt>Latitude</dt><dd id="tLat">—</dd>
+                          <dt>Longitude</dt><dd id="tLon">—</dd>
+                          <dt>Heading</dt><dd id="tHeading">—</dd>
+                          <dt>Altitude</dt><dd id="tAlt">—</dd>
+                          <dt>GPS fix</dt><dd id="tFix">—</dd>
+                          <dt>Alarm bits</dt><dd id="tAlarm">0x00000000</dd>
+                        </dl>
+                      </div></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><h3>Raw Packet Inspector</h3><div class="sub">0x7E framing · escape · XOR checksum</div></div>
+                <div class="card-b tight" style="max-height:280px;overflow:auto">
+                  <table>
+                    <thead><tr><th style="width:64px">Time</th><th style="width:52px">Dir</th><th style="width:190px">Message</th><th>Hex</th></tr></thead>
+                    <tbody id="packetRows"><tr><td colspan="4" class="dim tiny">No traffic yet — power the dashcam or run <span class="kbd">npm run simulator</span>.</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid" style="gap:14px">
+              <div class="card">
+                <div class="card-h"><h3>One-Click Setup</h3><div class="sub" id="tunnelStatusChip">LAN only</div></div>
+                <div class="card-b">
+                  <div class="qr-wrap">
+                    <div class="qr-box"><img id="qrImg" alt="Pairing QR" /></div>
+                    <div class="tiny muted" style="text-align:center">Scan with the FleetCam Android app<br />or the mDNS list will find this PC automatically</div>
+                  </div>
+                  <div class="sp-x"></div>
+                  <dl class="kv" id="setupKv">
+                    <dt>LAN IP</dt><dd id="setupIp">—</dd>
+                    <dt>API</dt><dd id="setupApi">—</dd>
+                    <dt>808 / 1078</dt><dd id="setupPorts">—</dd>
+                    <dt>Tunnel</dt><dd id="setupTunnel">disabled</dd>
+                  </dl>
+                  <div class="sp-x"></div>
+                  <div class="field">
+                    <label>SMS setup command (send to the dashcam SIM)</label>
+                    <div class="copy-line"><code id="smsTcp">—</code><button class="btn icon sm" data-copy="smsTcp" title="Copy">⧉</button></div>
+                  </div>
+                  <div class="row" style="margin-top:8px">
+                    <button class="btn sm ghost" data-copy="smsApn">Copy APN</button>
+                    <button class="btn sm ghost" data-copy="smsLow">Copy low-V</button>
+                    <button class="btn sm ghost" data-copy="smsInfo">Copy getinfo</button>
+                  </div>
+                  <span id="smsApn" class="hidden"></span><span id="smsLow" class="hidden"></span><span id="smsInfo" class="hidden"></span>
+                  <div class="sp-x"></div>
+                  <div class="row">
+                    <button class="btn sm primary fill" id="btnStartTunnel">Start 4G tunnel</button>
+                    <button class="btn sm" id="btnStopTunnel">Stop</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><h3>Device</h3><div class="sub" id="deviceStateChip">offline</div></div>
+                <div class="card-b">
+                  <dl class="kv">
+                    <dt>Terminal ID</dt><dd id="devId">—</dd>
+                    <dt>IMEI</dt><dd id="devImei">—</dd>
+                    <dt>Model</dt><dd id="devModel">—</dd>
+                    <dt>Firmware</dt><dd id="devFw">—</dd>
+                    <dt>Remote</dt><dd id="devRemote">—</dd>
+                    <dt>SD card</dt><dd id="devSd">—</dd>
+                    <dt>Low-V cutoff</dt><dd id="devLowV">—</dd>
+                  </dl>
+                  <div class="sp-x"></div>
+                  <div class="row">
+                    <button class="btn sm" id="btnQueryParams">Read params</button>
+                    <button class="btn sm" id="btnQueryLoc">Poll GPS</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><h3>Alarms</h3><div class="sub">decoded from 0x0200</div></div>
+                <div class="card-b tight" id="alarmList" style="max-height:220px;overflow:auto">
+                  <div class="tiny dim">No alarms raised.</div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><h3>Gateway Log</h3><div class="sub" id="logCount">0 lines</div></div>
+                <div class="card-b tight"><div class="log" id="logBox"></div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ PLAYBACK ============ -->
+        <section data-panel="playback" class="hidden">
+          <div class="grid split-main">
+            <div class="card">
+              <div class="card-h">
+                <h3>Remote SD Card Playback</h3>
+                <div class="row">
+                  <input type="date" id="pbDate" style="width:150px" />
+                  <button class="btn sm primary" id="btnFetchClips">Fetch clips (0x9205)</button>
+                </div>
+              </div>
+              <div class="card-b">
+                <div class="row" style="justify-content:space-between">
+                  <div class="seg" id="pbChannelSeg">
+                    <button data-ch="1" class="active">CH1 Front</button>
+                    <button data-ch="2">CH2 Cabin</button>
+                  </div>
+                  <div class="tiny dim" id="pbSummary">no clips loaded</div>
+                </div>
+                <div class="sp-x"></div>
+                <div class="timeline" id="pbTimeline"><div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>
+                <div class="sp-x"></div>
+                <div class="row">
+                  <button class="btn sm primary" id="btnPbPlay">▶ Play</button>
+                  <button class="btn sm" id="btnPbPause">⏸ Pause</button>
+                  <button class="btn sm" id="btnPbStop">⏹ Stop</button>
+                  <button class="btn sm" id="btnPbFf">⏩ 2×</button>
+                  <button class="btn sm" id="btnPbFf4">⏩ 4×</button>
+                  <button class="btn sm" id="btnPbFf8">⏩ 8×</button>
+                </div>
+                <div class="sp-x"></div>
+                <div class="grid cols-2">
+                  <div class="field"><label>Start</label><input id="pbStart" class="mono" placeholder="2026-12-13T08:15:00" /></div>
+                  <div class="field"><label>End</label><input id="pbEnd" class="mono" placeholder="2026-12-13T08:20:00" /></div>
+                </div>
+                <div class="sp-x"></div>
+                <button class="btn primary fill" id="btnPbRequest">Request playback (0x9201)</button>
+                <div class="sp-x"></div>
+                <div class="video-shell">
+                  <video id="pbVideo" autoplay muted playsinline></video>
+                  <div class="video-empty" id="pbVideoEmpty"><div style="font-size:22px">🗂</div><div>Playback stream appears here once the device starts pushing</div></div>
+                  <div class="video-tag"><span class="rec-dot"></span>PLAYBACK</div>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h3>Clip list</h3><div class="sub" id="clipCount">0</div></div>
+              <div class="card-b tight" style="max-height:640px;overflow:auto">
+                <table>
+                  <thead><tr><th>Start</th><th>End</th><th>Size</th><th></th></tr></thead>
+                  <tbody id="clipRows"><tr><td colspan="4" class="dim tiny">Fetch a day to list recorded segments.</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ NETWORK ============ -->
+        <section data-panel="network" class="hidden">
+          <div class="grid cols-2">
+            <div class="card">
+              <div class="card-h"><h3>Detected interfaces</h3><button class="btn sm" id="btnRefreshNet">Rescan</button></div>
+              <div class="card-b tight">
+                <table><thead><tr><th>Interface</th><th>IPv4</th><th>CIDR</th><th>MAC</th></tr></thead><tbody id="netRows"></tbody></table>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h3>4G tunnel</h3><div class="sub" id="tunnelModeLbl">none</div></div>
+              <div class="card-b">
+                <div class="banner info">
+                  The T98 connects out to your public endpoint just like it would to a normal fleet platform. Supported providers:
+                  <span class="kbd">playit.gg</span> <span class="kbd">ngrok tcp</span> <span class="kbd">cloudflared</span>.
+                </div>
+                <div class="sp-x"></div>
+                <dl class="kv">
+                  <dt>Status</dt><dd id="tStatus">—</dd>
+                  <dt>Public URL</dt><dd id="tUrl">—</dd>
+                  <dt>TCP endpoint</dt><dd id="tTcp">—</dd>
+                  <dt>Detail</dt><dd id="tDetail">—</dd>
+                </dl>
+                <div class="sp-x"></div>
+                <div class="row">
+                  <button class="btn primary sm" id="btnTunnelOn">Start tunnel</button>
+                  <button class="btn sm" id="btnTunnelOff">Stop tunnel</button>
+                  <button class="btn sm ghost" id="btnTunnelVerify">Verify reachability</button>
+                </div>
+                <div class="sp-x"></div>
+                <div class="banner warn">
+                  Set <span class="kbd">TUNNEL_MODE=playit|ngrok|cloudflared</span> or <span class="kbd">TUNNEL_COMMAND</span> in
+                  <span class="kbd">.env</span> before starting the gateway. The provider CLI must be on PATH.
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="sp-x"></div>
+          <div class="card">
+            <div class="card-h"><h3>mDNS advertisement</h3><div class="sub">_fleetcam._tcp</div></div>
+            <div class="card-b">
+              <div class="grid cols-3">
+                <div><div class="label tiny dim">SERVICE</div><div class="mono" id="mdnsService">_fleetcam._tcp.local</div></div>
+                <div><div class="label tiny dim">PORT</div><div class="mono" id="mdnsPort">3000</div></div>
+                <div><div class="label tiny dim">PREFERRED IP</div><div class="mono" id="mdnsIp">—</div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ PROTOCOL LAB ============ -->
+        <section data-panel="protocol" class="hidden">
+          <div class="grid cols-2">
+            <div class="card">
+              <div class="card-h"><h3>Connection queue</h3><div class="sub" id="connCount">0 sockets</div></div>
+              <div class="card-b tight">
+                <table><thead><tr><th>Terminal</th><th>Remote</th><th>Auth</th><th>Since</th></tr></thead><tbody id="connRows"><tr><td colspan="4" class="dim tiny">No sockets.</td></tr></tbody></table>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h3>Media in (1078)</h3><div class="sub">RTP-over-TCP</div></div>
+              <div class="card-b tight">
+                <table><thead><tr><th>#</th><th>Remote</th><th>Packets</th><th>Frames</th><th>Uptime</th></tr></thead><tbody id="mediaConnRows"><tr><td colspan="5" class="dim tiny">No 1078 sockets.</td></tr></tbody></table>
+              </div>
+            </div>
+          </div>
+          <div class="sp-x"></div>
+          <div class="card">
+            <div class="card-h"><h3>Send raw 808 body</h3><div class="sub">bench debugging escape hatch</div></div>
+            <div class="card-b">
+              <div class="grid cols-3">
+                <div class="field"><label>Message ID (hex)</label><input id="rawMsgId" class="mono" value="8201" /></div>
+                <div class="field" style="grid-column:span 2"><label>Body (hex)</label><input id="rawHex" class="mono" placeholder="(empty)" /></div>
+              </div>
+              <div class="sp-x"></div>
+              <button class="btn primary sm" id="btnRawSend">Send framed packet</button>
+            </div>
+          </div>
+          <div class="sp-x"></div>
+          <div class="card">
+            <div class="card-h"><h3>Full log stream</h3><div class="sub">last 1500 entries</div></div>
+            <div class="card-b tight"><div class="log" id="logBoxFull" style="max-height:460px"></div></div>
+          </div>
+        </section>
+
+        <!-- ============ SETTINGS ============ -->
+        <section data-panel="settings" class="hidden">
+          <div class="grid cols-2">
+            <div class="card">
+              <div class="card-h"><h3>Write terminal parameters</h3><div class="sub">0x8103 · no SMS credits</div></div>
+              <div class="card-b">
+                <div class="grid cols-2">
+                  <div class="field"><label>APN</label><input id="pApn" placeholder="internet" /></div>
+                  <div class="field"><label>Server host</label><input id="pHost" class="mono" placeholder="192.168.1.20" /></div>
+                  <div class="field"><label>Server TCP port</label><input id="pPort" class="mono" placeholder="7808" /></div>
+                  <div class="field"><label>Heartbeat (s)</label><input id="pHeartbeat" class="mono" placeholder="30" /></div>
+                  <div class="field"><label>Low voltage cutoff (V)</label><input id="pLowV" class="mono" placeholder="23.2" /></div>
+                  <div class="field"><label>APN user</label><input id="pApnUser" placeholder="(optional)" /></div>
+                </div>
+                <div class="sp-x"></div>
+                <button class="btn primary fill" id="btnWriteParams">Apply over TCP (0x8103)</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h3>Maintenance</h3><div class="sub">destructive actions</div></div>
+              <div class="card-b">
+                <div class="banner warn">These reboot or wipe the dashcam. Keep the vehicle ignition on and the SD card inserted.</div>
+                <div class="sp-x"></div>
+                <button class="btn danger fill" id="btnReboot">Reboot dashcam (0x8105)</button>
+                <div class="sp-x"></div>
+                <button class="btn danger fill" id="btnFormatSd">Format SD card</button>
+                <div class="sp-x"></div>
+                <div class="field"><label>Text dispatch (0x8300)</label><div class="row"><input id="textMsg" placeholder="Bench test message" /><button class="btn sm" id="btnSendText">Send</button></div></div>
+                <div class="sp-x"></div>
+                <div class="card-h" style="padding-left:0;padding-right:0;border:0"><h3>Diagnostics</h3></div>
+                <button class="btn fill" id="btnDiagnostics">Run full diagnostics</button>
+                <pre class="mono tiny" id="diagOut" style="max-height:240px;overflow:auto;color:#94a3b8;white-space:pre-wrap"></pre>
+              </div>
+            </div>
+          </div>
+          <div class="sp-x"></div>
+          <div class="card">
+            <div class="card-h"><h3>Recordings on disk</h3><div class="sub" id="recCount">0</div></div>
+            <div class="card-b tight" style="max-height:320px;overflow:auto">
+              <table><thead><tr><th>File</th><th>Channel</th><th>Size</th><th>Started</th><th></th></tr></thead><tbody id="recRows"></tbody></table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toast-host" id="toastHost"></div>
+
+    <script>
+      // ---------------------------------------------------------------------
+      // FleetCam Studio dashboard — dependency-free ES2020, served by Express.
+      // ---------------------------------------------------------------------
+      const $ = (sel) => document.querySelector(sel);
+      const $$ = (sel) => [...document.querySelectorAll(sel)];
+      const fmtTime = (ts) => new Date(ts).toLocaleTimeString('en-GB', { hour12: false });
+      const fmtBytes = (b) => {
+        if (!b) return '0 B';
+        const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+        const i = Math.min(u.length - 1, Math.floor(Math.log(b) / Math.log(1024)));
+        return (b / Math.pow(1024, i)).toFixed(i ? 1 : 0) + ' ' + u[i];
+      };
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+      const state = {
+        snapshot: null,
+        pairing: null,
+        quality: 'main',
+        view: 'console',
+        pbChannel: 1,
+        clips: [],
+        packets: [],
+        logs: [],
+        lastTelemetry: null,
+        trail: [],
+        ws: null,
+        wsBackoff: 800,
+      };
+
+      function toast(message, kind = '') {
+        const el = document.createElement('div');
+        el.className = 'toast ' + kind;
+        el.textContent = message;
+        $('#toastHost').appendChild(el);
+        setTimeout(() => el.remove(), 4200);
+      }
+
+      async function api(path, options = {}) {
+        const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+        const res = await fetch(path, { ...options, headers });
+        const json = await res.json().catch(() => ({ ok: false, error: 'bad JSON from gateway' }));
+        if (!res.ok || json.ok === false) throw new Error(json.error || res.statusText);
+        return json;
+      }
+
+      // ---------------- WebSocket ----------------
+      function connectWs() {
+        const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+        const ws = new WebSocket(`${proto}://${location.host}/ws`);
+        state.ws = ws;
+        ws.onopen = () => {
+          state.wsBackoff = 800;
+          $('#wsDot').className = 'dot on';
+          $('#wsText').textContent = 'Gateway connected';
+        };
+        ws.onclose = () => {
+          $('#wsDot').className = 'dot bad';
+          $('#wsText').textContent = 'Reconnecting…';
+          setTimeout(connectWs, state.wsBackoff);
+          state.wsBackoff = Math.min(8000, state.wsBackoff * 1.6);
+        };
+        ws.onmessage = (evt) => {
+          let msg;
+          try { msg = JSON.parse(evt.data); } catch { return; }
+          onWsMessage(msg);
+        };
+      }
+
+      function onWsMessage(msg) {
+        if (msg.type === 'snapshot') { state.snapshot = msg.data; renderSnapshot(); return; }
+        if (msg.type === 'hello') { if (msg.data?.pairing) state.pairing = msg.data.pairing; return; }
+        if (msg.type !== 'event') return;
+        const { event, data } = msg;
+        switch (event) {
+          case 'packet': pushPacket(data); break;
+          case 'log': pushLog(data); break;
+          case 'telemetry': onTelemetry(data); break;
+          case 'alarm': onAlarm(data); break;
+          case 'device:online': toast('Dashcam online: ' + data.terminalId, 'ok'); break;
+          case 'device:offline': toast('Dashcam offline: ' + (data.reason || ''), 'bad'); break;
+          case 'device:changed': refreshFromServer(); break;
+          case 'media:live': onMediaLive(data); break;
+          case 'resource:list': if (data.channel === state.pbChannel) { state.clips = data.items; renderClips(); } break;
+          case 'recording:start': toast('Recording started · ' + data.label, 'ok'); break;
+          case 'recording:stop': toast('Recording saved · ' + fmtBytes(data.bytes), 'ok'); break;
+          case 'network:changed': case 'tunnel:changed': refreshFromServer(); break;
+          case 'pairing': loadPairing(); break;
+          default: break;
+        }
+      }
+
+      let refreshTimer = null;
+      function refreshFromServer() {
+        if (refreshTimer) return;
+        refreshTimer = setTimeout(async () => {
+          refreshTimer = null;
+          try {
+            const json = await api('/api/snapshot');
+            state.snapshot = json.snapshot;
+            state.pairing = json.pairing;
+            renderSnapshot();
+          } catch { /* gateway may be restarting */ }
+        }, 350);
+      }
+
+      // ---------------- Rendering ----------------
+      function renderSnapshot() {
+        const s = state.snapshot;
+        if (!s) return;
+        renderTopChips(s);
+        renderDevice(s);
+        renderSetup(s);
+        renderMedia(s);
+        renderNetwork(s);
+        renderTunnel(s);
+        renderRecordings(s);
+        renderConnections(s);
+        renderAlarms(s);
+        renderUptime(s);
+        if (!state.packets.length && s.packets?.length) {
+          for (const p of [...s.packets].reverse()) pushPacket(p, true);
+        }
+        if (!state.logs.length && s.logs?.length) {
+          for (const l of s.logs) pushLog(l, true);
+        }
+      }
+
+      function renderTopChips(s) {
+        const dev = s.devices?.find((d) => d.state === 'ONLINE');
+        const pub = (s.media || []).filter((m) => m.publishing).length;
+        const chips = [
+          `<span class="chip ${dev ? 'ok' : ''}"><span class="dot ${dev ? 'on' : ''}"></span>${dev ? 'Device online' : 'No device'}</span>`,
+          `<span class="chip ${pub ? 'ok' : ''}">${pub ? pub + ' channel' + (pub > 1 ? 's' : '') + ' live' : 'Media idle'}</span>`,
+          `<span class="chip">JT/T 808 :${s.config.jt808Port}</span>`,
+          `<span class="chip">JT/T 1078 :${s.config.jt1078Port}</span>`,
+          `<span class="chip">WebRTC :${s.config.webrtcPort}</span>`,
+        ];
+        $('#topChips').innerHTML = chips.join('');
+      }
+
+      function renderDevice(s) {
+        const dev = s.devices?.find((d) => d.state === 'ONLINE') || s.devices?.[0];
+        const online = dev?.state === 'ONLINE';
+        $('#devDot').className = 'dot ' + (online ? 'on' : dev ? 'warn' : '');
+        $('#devText').textContent = dev ? `${dev.terminalId} · ${dev.state}` : 'No device online';
+        $('#deviceStateChip').textContent = dev ? dev.state : 'offline';
+        $('#devId').textContent = dev?.terminalId || '—';
+        $('#devImei').textContent = dev?.imei || '—';
+        $('#devModel').textContent = dev?.model || 'BSJ T98';
+        $('#devFw').textContent = dev?.firmwareVersion || '—';
+        $('#devRemote').textContent = dev?.remoteAddress || '—';
+        $('#devSd').textContent = dev?.sdTotalBytes ? `${fmtBytes(dev.sdFreeBytes)} free of ${fmtBytes(dev.sdTotalBytes)}` : '—';
+        $('#devLowV').textContent = dev?.params?.lowVoltageThreshold ? dev.params.lowVoltageThreshold.toFixed(1) + ' V' : '—';
+        if (dev?.location) applyTelemetry(dev.location, dev.terminalId);
+      }
+
+      function renderSetup(s) {
+        const p = state.pairing || {};
+        $('#setupIp').textContent = p.host || '—';
+        $('#setupApi').textContent = p.http || '—';
+        $('#setupPorts').textContent = `${p.jt808Port ?? '—'} / ${p.jt1078Port ?? '—'}`;
+        $('#smsTcp').textContent = state.sms?.tcpServer || (p.host ? `*TCP1#${p.host},${p.jt808Port}*` : '—');
+        $('#smsApn').textContent = state.sms?.apn || '*APN#internet*';
+        $('#smsLow').textContent = state.sms?.lowVoltage || '*lowV#23.2*';
+        $('#smsInfo').textContent = state.sms?.info || '*getinfo#gprs*';
+        if (p.streamFront) {
+          $('#cam1').setAttribute('data-src', p.streamFront);
+          $('#cam2').setAttribute('data-src', p.streamCabin);
+        }
+      }
+
+      async function loadPairing() {
+        try {
+          const json = await api('/api/pairing');
+          state.sms = json.sms;
+          state.pairing = json.payload;
+          $('#qrImg').src = json.qr;
+          $('#setupTunnel').textContent = state.snapshot?.tunnel?.url || 'disabled';
+          renderSetup(state.snapshot || {});
+          $('#tunnelStatusChip').textContent = state.snapshot?.tunnel?.url || 'LAN only';
+        } catch (err) {
+          $('#qrImg').alt = 'QR unavailable: ' + err.message;
+        }
+      }
+
+      function renderMedia(s) {
+        const anyPublishing = (s.media || []).some((m) => m.publishing);
+        $('#mediaDot').className = 'dot ' + (anyPublishing ? 'on' : '');
+        $('#mediaText').textContent = anyPublishing ? 'Publishing to MediaMTX' : 'Media idle';
+        $('#mediaHealthLine').textContent = `MediaMTX · ch1 ${(s.media?.[0]?.fps ?? 0)}fps · ch2 ${(s.media?.[1]?.fps ?? 0)}fps`;
+        for (const m of s.media || []) {
+          const stats = $(`#cam${m.channel}Stats`);
+          if (stats) stats.textContent = `${m.fps} fps · ${m.kbps} kbps · ${m.codec.toUpperCase()}`;
+          const empty = $(`#cam${m.channel}Empty`);
+          if (empty) empty.classList.toggle('hidden', m.publishing && m.fps > 0);
+        }
+      }
+
+      function onMediaLive(m) {
+        if (!state.snapshot) return;
+        const merged = state.snapshot.media.map((x) => (x.channel === m.channel ? m : x));
+        state.snapshot.media = merged;
+        renderMedia(state.snapshot);
+      }
+
+      function renderNetwork(s) {
+        $('#netRows').innerHTML = (s.network?.addresses || [])
+          .map((a) => `<tr><td class="mono">${esc(a.iface)}</td><td class="mono" style="color:#a5f3fc">${esc(a.address)}</td><td class="mono tiny">${esc(a.cidr || '')}</td><td class="mono tiny dim">${esc(a.mac)}</td></tr>`)
+          .join('') || '<tr><td colspan="4" class="dim tiny">No IPv4 interfaces.</td></tr>';
+        $('#mdnsService').textContent = s.network?.mdnsName ? `${s.network.mdnsName} · _fleetcam._tcp` : '_fleetcam._tcp.local';
+        $('#mdnsPort').textContent = s.config.httpPort;
+        $('#mdnsIp').textContent = s.network?.preferredIp || '—';
+      }
+
+      function renderTunnel(s) {
+        const t = s.tunnel || {};
+        $('#tStatus').textContent = t.status || '—';
+        $('#tUrl').textContent = t.url || '—';
+        $('#tTcp').textContent = t.tcpEndpoint || '—';
+        $('#tDetail').textContent = t.detail || '—';
+        $('#tunnelModeLbl').textContent = s.config.tunnelMode || 'none';
+        $('#setupTunnel').textContent = t.url || 'disabled';
+        $('#tunnelStatusChip').textContent = t.url || 'LAN only';
+        $('#btnStartTunnel').disabled = !!t.url;
+        $('#btnStopTunnel').disabled = !t.url;
+      }
+
+      function renderRecordings(s) {
+        const recs = s.recordings || [];
+        $('#recCount').textContent = recs.length + ' files';
+        $('#recRows').innerHTML = recs.length
+          ? recs.map((r) => `<tr><td><a href="/recordings/${encodeURIComponent(r.id)}" target="_blank">${esc(r.label)}</a></td><td>${r.channel}</td><td class="mono">${fmtBytes(r.bytes)}</td><td class="tiny dim">${fmtTime(r.startedAt)}</td><td><button class="btn sm" data-del-rec="${esc(r.id)}">✕</button></td></tr>`).join('')
+          : '<tr><td colspan="5" class="dim tiny">No recordings yet.</td></tr>';
+      }
+
+      function renderConnections(s) {
+        const conns = s.stats ? [] : [];
+        void conns;
+        fetch('/api/devices').then((r) => r.json()).then((json) => {
+          $('#connCount').textContent = (json.connections?.length || 0) + ' sockets';
+          $('#connRows').innerHTML = (json.connections || []).length
+            ? json.connections.map((c) => `<tr><td class="mono">${esc(c.terminalId)}</td><td class="mono tiny">${esc(c.remote)}</td><td>${c.authenticated ? '<span class="chip ok">auth</span>' : '<span class="chip warn">pending</span>'}</td><td class="tiny dim">${fmtTime(c.connectedAt)}</td></tr>`).join('')
+            : '<tr><td colspan="4" class="dim tiny">No sockets.</td></tr>';
+          const media = (json.media || []);
+          $('#mediaConnRows').innerHTML = media.length
+            ? media.map((m) => `<tr><td>${m.id}</td><td class="mono tiny">${esc(m.remote)}</td><td class="mono">${m.packets}</td><td class="mono">${m.frames}</td><td class="tiny dim">${m.uptimeSec}s</td></tr>`).join('')
+            : '<tr><td colspan="5" class="dim tiny">No 1078 sockets.</td></tr>';
+        }).catch(() => undefined);
+      }
+
+      function renderAlarms(s) {
+        const dev = s.devices?.find((d) => d.state === 'ONLINE') || s.devices?.[0];
+        const alarms = dev?.alarms || [];
+        if (!alarms.length) { $('#alarmList').innerHTML = '<div class="tiny dim">No alarms raised.</div>'; return; }
+        $('#alarmList').innerHTML = alarms.map((a) => `
+          <div class="row" style="justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(30,43,69,0.5)">
+            <div><span class="chip ${a.severity === 'critical' ? 'bad' : a.severity === 'warning' ? 'warn' : ''}" style="font-size:10px">${esc(a.severity)}</span> <span class="tiny">${esc(a.label)}</span></div>
+            <div class="tiny dim mono">${fmtTime(a.ts)}</div>
+          </div>`).join('');
+      }
+
+      function renderUptime(s) {
+        const h = Math.floor(s.uptimeSec / 3600), m = Math.floor((s.uptimeSec % 3600) / 60);
+        $('#uptime').textContent = `Uptime ${h}h ${m}m · ${s.stats?.wsClients ?? 0} UI clients`;
+      }
+
+      // ---------------- Telemetry ----------------
+      function onTelemetry(data) {
+        applyTelemetry(data.location, data.terminalId);
+      }
+
+      function applyTelemetry(loc, terminalId) {
+        if (!loc) return;
+        state.lastTelemetry = { loc, terminalId };
+        $('#tSpeed').textContent = loc.speedKmh.toFixed(1);
+        $('#tAcc').innerHTML = loc.statusFlags.accOn ? '<span style="color:#34d399">ON</span>' : '<span style="color:#f87171">OFF</span>';
+        $('#tLat').textContent = loc.latitude.toFixed(6);
+        $('#tLon').textContent = loc.longitude.toFixed(6);
+        $('#tHeading').textContent = loc.heading + '°';
+        $('#tAlt').textContent = loc.altitude + ' m';
+        $('#tFix').textContent = loc.statusFlags.positioned ? '3D fix' : 'no fix';
+        $('#tAlarm').textContent = '0x' + loc.alarm.toString(16).padStart(8, '0').toUpperCase();
+        $('#telemetryTs').textContent = fmtTime(Date.now()) + ' · ' + (terminalId || '');
+        drawMap(loc);
+      }
+
+      function drawMap(loc) {
+        $('#mapEmpty').classList.add('hidden');
+        // Equirectangular local projection around the vehicle, scaled to ~400m.
+        const cx = 0, cy = 0;
+        const marker = $('#mapMarker');
+        marker.setAttribute('transform', `translate(${cx},${cy}) rotate(${loc.heading})`);
+        const t = state.trail;
+        t.push({ x: cx, y: cy });
+        if (t.length > 90) t.shift();
+        const path = t.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
+        $('#mapTrail').innerHTML = `<path d="${path}" fill="none" stroke="#0e7490" stroke-width="1.2" opacity="0.8" />`;
+      }
+
+      // ---------------- Packets & logs ----------------
+      function pushPacket(p, backfill = false) {
+        if (backfill) state.packets.push(p);
+        else state.packets.unshift(p);
+        if (state.packets.length > 240) state.packets.length = 240;
+        if (state.view !== 'console') return;
+        $('#packetRows').innerHTML = state.packets.slice(0, 70).map((x) => `
+          <tr>
+            <td class="mono tiny dim">${fmtTime(x.ts)}</td>
+            <td><span class="chip ${x.direction === 'in' ? 'ok' : ''}" style="padding:1px 6px;font-size:10px">${x.direction === 'in' ? 'IN' : 'OUT'}</span></td>
+            <td class="mono tiny">${esc(x.msgName)}<div class="dim" style="font-size:10px">${x.msgId.toString(16).padStart(4, '0').toUpperCase()} · ${x.bytes}B</div></td>
+            <td class="mono" style="font-size:10px;color:#7dd3fc;word-break:break-all">${esc(x.hex)}</td>
+          </tr>`).join('');
+      }
+
+      function pushLog(entry, backfill = false) {
+        state.logs.push(entry);
+        if (state.logs.length > 900) state.logs.splice(0, state.logs.length - 900);
+        const html = state.logs.slice(-260).map((l) => `<div class="${l.level}"><span class="t">${fmtTime(l.ts)}</span> <b>${esc(l.scope)}</b> ${esc(l.message)}</div>`).join('');
+        $('#logBox').innerHTML = html;
+        $('#logBoxFull').innerHTML = html;
+        $('#logCount').textContent = state.logs.length + ' lines';
+        if (!backfill) {
+          const box = $('#logBox');
+          box.scrollTop = box.scrollHeight;
+        }
+      }
+
+      function onAlarm(a) {
+        toast(`${a.severity === 'critical' ? '🚨' : '⚠️'} ${a.label}`, a.severity === 'critical' ? 'bad' : '');
+        refreshFromServer();
+      }
+
+      // ---------------- WebRTC players (WHEP, no third-party code) ----------------
+      // MediaMTX exposes a WHEP endpoint per path (/cam1/whep).  We build the
+      // offer, wait for full ICE gathering (MediaMTX does not trickle), POST the
+      // SDP and apply the answer.  Falls back to LL-HLS when WebRTC is blocked.
+      const players = new Map(); // channel -> { pc, video, location, fallback }
+
+      function whepUrl(channel) {
+        const p = state.pairing || {};
+        const base = p.host ? `http://${p.host}:${p.webrtcPort}` : '';
+        return base ? `${base}/cam${channel}/whep` : '';
+      }
+
+      async function startWebRtc(channel, videoSelector) {
+        const video = videoSelector ? $(videoSelector) : $('#cam' + channel);
+        const url = whepUrl(channel);
+        if (!url) { toast('Pairing data not loaded yet', 'bad'); return; }
+        teardownPlayer(channel);
+        const pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle', iceServers: [] });
+        const entry = { pc, video, channel, location: null, fallback: false };
+        players.set(channel, entry);
+
+        pc.addTransceiver('video', { direction: 'recvonly' });
+        pc.addTransceiver('audio', { direction: 'recvonly' });
+        const remote = new MediaStream();
+        pc.ontrack = (evt) => {
+          for (const t of evt.streams[0]?.getTracks() || [evt.track]) remote.addTrack(t);
+          video.srcObject = remote;
+          video.play().catch(() => undefined);
+          $(`#cam${channel}Empty`)?.classList.add('hidden');
+          $(`#pbVideoEmpty`)?.classList.add('hidden');
+        };
+        pc.onconnectionstatechange = () => {
+          const st = pc.connectionState;
+          if (st === 'failed' || st === 'disconnected') {
+            setTimeout(() => { if (players.get(channel)?.pc === pc) startHlsFallback(channel, video); }, 1200);
+          }
+        };
+
+        try {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          await waitForIce(pc, 3000);
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/sdp' },
+            body: pc.localDescription?.sdp || '',
+          });
+          if (!res.ok) throw new Error(`WHEP ${res.status}`);
+          entry.location = res.headers.get('Location');
+          const answer = await res.text();
+          await pc.setRemoteDescription({ type: 'answer', sdp: answer });
+          toast(`Channel ${channel}: WebRTC connected`, 'ok');
+        } catch (err) {
+          console.warn('webrtc failed', channel, err);
+          startHlsFallback(channel, video);
+        }
+      }
+
+      function waitForIce(pc, timeoutMs) {
+        if (pc.iceGatheringState === 'complete') return Promise.resolve();
+        return new Promise((resolve) => {
+          const done = () => { pc.removeEventListener('icegatheringstatechange', check); resolve(); };
+          const check = () => { if (pc.iceGatheringState === 'complete') done(); };
+          pc.addEventListener('icegatheringstatechange', check);
+          setTimeout(done, timeoutMs);
+        });
+      }
+
+      async function startHlsFallback(channel, video) {
+        const entry = players.get(channel);
+        if (entry?.fallback) return;
+        if (entry) entry.fallback = true;
+        const p = state.pairing || {};
+        const url = p.host ? `http://${p.host}:${p.hlsPort}/cam${channel}/index.m3u8` : '';
+        if (!url) { toast('WebRTC and HLS are both unavailable — is MediaMTX running?', 'bad'); return; }
+        try {
+          if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            video.src = url;
+          } else {
+            const mod = await import('https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js').catch(() => null);
+            const Hls = mod?.default || window.Hls;
+            if (!Hls?.isSupported?.()) throw new Error('hls.js unsupported');
+            const hls = new Hls({ lowLatencyMode: true, maxBufferLength: 4 });
+            hls.loadSource(url);
+            hls.attachMedia(video);
+          }
+          await video.play().catch(() => undefined);
+          toast(`Channel ${channel}: HLS fallback active (higher latency)`, '');
+        } catch (err) {
+          toast(`Channel ${channel}: no video — ${err.message}. Start MediaMTX + the stream.`, 'bad');
+        }
+      }
+
+      function teardownPlayer(channel) {
+        const entry = players.get(channel);
+        if (!entry) return;
+        try { entry.pc.close(); } catch { /* closed */ }
+        if (entry.location) fetch(entry.location, { method: 'DELETE' }).catch(() => undefined);
+        entry.video.srcObject = null;
+        players.delete(channel);
+      }
+
+      function teardownAll() {
+        for (const ch of [...players.keys()]) teardownPlayer(ch);
+      }
+
+      // ---------------- Actions ----------------
+      async function withBusy(btn, fn) {
+        const label = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '…';
+        try { await fn(); }
+        catch (err) { toast(err.message, 'bad'); }
+        finally { btn.disabled = false; btn.textContent = label; }
+      }
+
+      function bindActions() {
+        $('#btnStartStream').onclick = (e) => withBusy(e.target, async () => {
+          await api('/api/stream/start', { method: 'POST', body: JSON.stringify({ quality: state.quality }) });
+          toast('0x9101 sent for both channels', 'ok');
+          setTimeout(() => { startWebRtc(1); startWebRtc(2); }, 2500);
+        });
+        $('#btnStopStream').onclick = (e) => withBusy(e.target, async () => {
+          await api('/api/stream/control', { method: 'POST', body: JSON.stringify({ action: 'stop', channel: 1 }) });
+          await api('/api/stream/control', { method: 'POST', body: JSON.stringify({ action: 'stop', channel: 2 }) });
+          toast('Streams stopped');
+        });
+        $$('#qualitySeg button').forEach((b) => (b.onclick = async () => {
+          state.quality = b.dataset.q;
+          $$('#qualitySeg button').forEach((x) => x.classList.toggle('active', x === b));
+          try {
+            await api('/api/stream/quality', { method: 'POST', body: JSON.stringify({ quality: state.quality }) });
+            toast('Stream switched to ' + (state.quality === 'sub' ? 'sub (data saver)' : 'main HD'), 'ok');
+          } catch (err) { toast(err.message, 'bad'); }
+        }));
+        $('#btnIntercom').onclick = (e) => withBusy(e.target, async () => {
+          const starting = e.target.dataset.on !== '1';
+          await api('/api/intercom', { method: 'POST', body: JSON.stringify({ action: starting ? 'start' : 'stop' }) });
+          e.target.dataset.on = starting ? '1' : '0';
+          e.target.classList.toggle('primary', starting);
+          toast(starting ? 'Intercom open — talk into the phone or PC mic' : 'Intercom closed', 'ok');
+        });
+        $('#btnSnapshot').onclick = (e) => withBusy(e.target, async () => {
+          const r = await api('/api/snapshot', { method: 'POST', body: JSON.stringify({ channel: 1 }) });
+          toast('Snapshot saved: ' + r.url, 'ok');
+        });
+        $('#btnRecord1').onclick = (e) => withBusy(e.target, () => api('/api/recordings/start', { method: 'POST', body: JSON.stringify({ channel: 1 }) }));
+        $('#btnRecord2').onclick = (e) => withBusy(e.target, () => api('/api/recordings/start', { method: 'POST', body: JSON.stringify({ channel: 2 }) }));
+        $('#btnQueryParams').onclick = (e) => withBusy(e.target, async () => {
+          const dev = state.snapshot?.devices?.find((d) => d.state === 'ONLINE');
+          if (!dev) throw new Error('No device online');
+          const r = await api('/api/params/' + dev.terminalId);
+          toast('Params: ' + JSON.stringify(r.params).slice(0, 120), 'ok');
+        });
+        $('#btnQueryLoc').onclick = (e) => withBusy(e.target, async () => {
+          await api('/api/raw/send', { method: 'POST', body: JSON.stringify({ msgId: 0x8201, hex: '' }) });
+          toast('0x8201 location query sent');
+        });
+        $('#btnStartTunnel').onclick = (e) => withBusy(e.target, async () => {
+          await api('/api/tunnel/start', { method: 'POST', body: '{}' });
+          toast('Tunnel starting — provider output is parsed for the public endpoint');
+        });
+        $('#btnStopTunnel').onclick = (e) => withBusy(e.target, () => api('/api/tunnel/stop', { method: 'POST', body: '{}' }));
+        $('#btnTunnelOn').onclick = () => $('#btnStartTunnel').click();
+        $('#btnTunnelOff').onclick = () => $('#btnStopTunnel').click();
+        $('#btnTunnelVerify').onclick = (e) => withBusy(e.target, async () => {
+          const ep = state.snapshot?.tunnel?.tcpEndpoint;
+          if (!ep) throw new Error('No tunnel endpoint yet');
+          const r = await api('/api/network/refresh', { method: 'POST', body: '{}' });
+          void r;
+          toast('Endpoint ' + ep + ' — check provider dashboard for health', 'ok');
+        });
+        $('#btnRefreshNet').onclick = (e) => withBusy(e.target, async () => {
+          await api('/api/network/refresh', { method: 'POST', body: '{}' });
+          refreshFromServer();
+        });
+        $('#btnRawSend').onclick = (e) => withBusy(e.target, async () => {
+          const msgId = parseInt($('#rawMsgId').value, 16);
+          await api('/api/raw/send', { method: 'POST', body: JSON.stringify({ msgId, hex: $('#rawHex').value }) });
+          toast('Framed and sent 0x' + msgId.toString(16).toUpperCase(), 'ok');
+        });
+        $('#btnWriteParams').onclick = (e) => withBusy(e.target, async () => {
+          const payload = {};
+          const map = { pApn: 'apn', pHost: 'serverHost', pPort: 'serverPort', pHeartbeat: 'heartbeatInterval', pLowV: 'lowVoltage', pApnUser: 'apnUser' };
+          for (const [id, key] of Object.entries(map)) {
+            const v = $('#' + id).value.trim();
+            if (v) payload[key] = key === 'apn' || key === 'serverHost' || key === 'apnUser' ? v : Number(v);
+          }
+          if (!Object.keys(payload).length) throw new Error('Fill at least one field');
+          const r = await api('/api/params', { method: 'POST', body: JSON.stringify(payload) });
+          toast('Applied: ' + r.applied.join(', '), 'ok');
+        });
+        $('#btnReboot').onclick = (e) => withBusy(e.target, async () => {
+          if (!confirm('Reboot the dashcam now?')) return;
+          await api('/api/device/reboot', { method: 'POST', body: '{}' });
+          toast('0x8105 reboot sent', 'ok');
+        });
+        $('#btnFormatSd').onclick = (e) => withBusy(e.target, async () => {
+          if (!confirm('Format the SD card? All footage will be erased.')) return;
+          const r = await api('/api/device/format-sd', { method: 'POST', body: '{}' });
+          toast(r.note, '');
+        });
+        $('#btnSendText').onclick = (e) => withBusy(e.target, async () => {
+          const text = $('#textMsg').value.trim();
+          if (!text) throw new Error('Enter text');
+          await api('/api/device/text', { method: 'POST', body: JSON.stringify({ text }) });
+          toast('0x8300 dispatched', 'ok');
+        });
+        $('#btnDiagnostics').onclick = (e) => withBusy(e.target, async () => {
+          const r = await api('/api/diagnostics');
+          $('#diagOut').textContent = JSON.stringify(r.diagnostics, null, 2);
+        });
+
+        // playback
+        $('#btnFetchClips').onclick = (e) => withBusy(e.target, async () => {
+          const date = $('#pbDate').value || new Date().toISOString().slice(0, 10);
+          const r = await api(`/api/resources?channel=${state.pbChannel}&date=${date}`);
+          state.clips = r.items;
+          renderClips();
+          toast(`${r.items.length} clips on ${date}`, 'ok');
+        });
+        $$('#pbChannelSeg button').forEach((b) => (b.onclick = () => {
+          state.pbChannel = Number(b.dataset.ch);
+          $$('#pbChannelSeg button').forEach((x) => x.classList.toggle('active', x === b));
+          state.clips = [];
+          renderClips();
+        }));
+        const pb = (action, speed) => async (ev) => withBusy(ev.target, async () => {
+          await api('/api/playback/control', { method: 'POST', body: JSON.stringify({ action, speed, channel: state.pbChannel }) });
+          toast('Playback ' + action);
+        });
+        $('#btnPbPlay').onclick = pb('play');
+        $('#btnPbPause').onclick = pb('pause');
+        $('#btnPbStop').onclick = pb('stop');
+        $('#btnPbFf').onclick = pb('ff', 2);
+        $('#btnPbFf4').onclick = pb('ff', 4);
+        $('#btnPbFf8').onclick = pb('ff', 8);
+        $('#btnPbRequest').onclick = (e) => withBusy(e.target, async () => {
+          const start = $('#pbStart').value || (state.clips[0]?.startTime);
+          const end = $('#pbEnd').value || (state.clips[0]?.endTime);
+          if (!start || !end) throw new Error('Pick a clip or enter start/end');
+          await api('/api/playback/start', { method: 'POST', body: JSON.stringify({ start, end, channel: state.pbChannel }) });
+          toast('0x9201 playback requested', 'ok');
+          setTimeout(() => startWebRtc(state.pbChannel, '#pbVideo'), 2500);
+        });
+      }
+
+      function renderClips() {
+        const clips = state.clips || [];
+        $('#clipCount').textContent = clips.length + ' clips';
+        $('#pbSummary').textContent = clips.length ? `${clips.length} segments · ${fmtBytes(clips.reduce((a, c) => a + (c.fileSizeBytes || 0), 0))}` : 'no clips loaded';
+        const tl = $('#pbTimeline');
+        tl.querySelectorAll('.clip').forEach((c) => c.remove());
+        const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+        for (const c of clips) {
+          const s = new Date(c.startTime).getTime();
+          const e = new Date(c.endTime).getTime();
+          if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) continue;
+          const left = ((s - dayStart.getTime()) / 86400000) * 100;
+          const width = Math.max(0.4, ((e - s) / 86400000) * 100);
+          const div = document.createElement('div');
+          div.className = 'clip' + (c.alarmFlag ? ' alarm' : '');
+          div.style.left = Math.max(0, Math.min(99.6, left)) + '%';
+          div.style.width = Math.min(100 - left, width) + '%';
+          div.title = `${new Date(s).toLocaleTimeString()} · ${fmtBytes(c.fileSizeBytes)}`;
+          div.onclick = () => {
+            $('#pbStart').value = new Date(s).toISOString().slice(0, 19);
+            $('#pbEnd').value = new Date(e).toISOString().slice(0, 19);
+          };
+          tl.appendChild(div);
+        }
+        $('#clipRows').innerHTML = clips.length
+          ? clips.map((c) => `<tr>
+              <td class="mono tiny">${new Date(c.startTime).toLocaleString()}</td>
+              <td class="mono tiny">${new Date(c.endTime).toLocaleTimeString()}</td>
+              <td class="mono tiny">${fmtBytes(c.fileSizeBytes)}</td>
+              <td><button class="btn sm" data-clip='${JSON.stringify(c).replace(/'/g, '&#39;')}'>Play</button></td>
+            </tr>`).join('')
+          : '<tr><td colspan="4" class="dim tiny">Fetch a day to list recorded segments.</td></tr>';
+      }
+
+      // ---------------- Nav ----------------
+      const VIEW_META = {
+        console: ['Bench Console', 'BSJ T98 · JT/T 808 + JT/T 1078 · zero-cloud local gateway'],
+        playback: ['Remote Playback', 'microSD timeline, 0x9205 file listing and 0x9201/0x9202 playback control'],
+        network: ['Network & Tunnel', 'LAN discovery, mDNS advertisement and 4G SIM tunnel management'],
+        protocol: ['Protocol Lab', 'Socket queues, raw framing and the full structured log'],
+        settings: ['Device Settings', 'Parameter writes (0x8103), maintenance and recordings'],
+      };
+
+      function setView(view) {
+        state.view = view;
+        $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+        $$('section[data-panel]').forEach((s) => s.classList.toggle('hidden', s.dataset.panel !== view));
+        const [title, sub] = VIEW_META[view] || ['', ''];
+        $('#viewTitle').textContent = title;
+        $('#viewSub').textContent = sub;
+        if (view === 'console') { $('#packetRows').innerHTML = ''; state.packets.forEach((p, i) => { if (i < 70) { /* re-render below */ } }); }
+        if (view === 'console') pushPacket(state.packets[0] || {}, true);
+      }
+
+      function bindNav() {
+        $$('#nav button').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+      }
+
+      function bindCopy() {
+        $$('[data-copy]').forEach((btn) => (btn.onclick = async () => {
+          const el = document.getElementById(btn.dataset.copy);
+          const text = el?.textContent || '';
+          if (!text || text === '—') return toast('Nothing to copy yet', 'bad');
+          try { await navigator.clipboard.writeText(text); toast('Copied: ' + text, 'ok'); }
+          catch { toast('Copy blocked by browser', 'bad'); }
+        }));
+      }
+
+      function bindMisc() {
+        document.addEventListener('click', (e) => {
+          const del = e.target.closest('[data-del-rec]');
+          if (del) {
+            api('/api/recordings/' + del.dataset.delRec, { method: 'DELETE' }).then(() => { toast('Deleted'); refreshFromServer(); }).catch((err) => toast(err.message, 'bad'));
+          }
+          const play = e.target.closest('[data-clip]');
+          if (play) {
+            const clip = JSON.parse(play.dataset.clip);
+            $('#pbStart').value = new Date(clip.startTime).toISOString().slice(0, 19);
+            $('#pbEnd').value = new Date(clip.endTime).toISOString().slice(0, 19);
+            $('#btnPbRequest').click();
+          }
+        });
+        $('#pbDate').value = new Date().toISOString().slice(0, 10);
+        setInterval(() => { if (state.ws?.readyState === 1) state.ws.send(JSON.stringify({ type: 'ping' })); }, 25000);
+      }
+
+      // ---------------- boot ----------------
+      async function boot() {
+        bindNav(); bindActions(); bindCopy(); bindMisc();
+        connectWs();
+        await loadPairing();
+        refreshFromServer();
+        try {
+          const h = await api('/api/media/health');
+          if (h.mediamtx?.state !== 'running') {
+            toast('MediaMTX is ' + (h.mediamtx?.state || 'unknown') + ' — live video needs it', 'bad');
+          }
+        } catch { /* not fatal */ }
+        setView('console');
+      }
+
+      boot();
+    </script>
+  </body>
+</html>

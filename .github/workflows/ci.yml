@@ -1,0 +1,194 @@
+name: CI
+
+# Two independently valuable jobs:
+#   gateway — typecheck, unit tests and the end-to-end socket test on the
+#             platforms the PC companion actually ships to.
+#   android — compile the Kotlin/Compose client against a real JDK + Android SDK,
+#             which cannot be done in the dev sandbox.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gateway:
+    name: Gateway (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The companion is a Windows product; Linux keeps the feedback loop fast
+        # and proves the server has no platform assumptions.
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: pc-companion
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: pc-companion/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (strict, unused symbols are errors)
+        shell: bash
+        run: |
+          set -o pipefail
+          npx tsc -p tsconfig.json --noEmit --noUnusedLocals 2>&1 | tee tsc.log
+
+      - name: Compile to dist/
+        run: npm run build
+
+      - name: Unit tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee unit.log
+
+      - name: End-to-end test (real sockets, bundled T98 simulator)
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run smoke 2>&1 | tee smoke.log
+
+      # Output is captured to files above and echoed here as annotations, so a
+      # failure is diagnosable straight from the check run without downloading
+      # the log archive.
+      - name: Explain failure
+        if: failure()
+        shell: bash
+        run: |
+          for f in tsc.log unit.log smoke.log; do
+            [ -s "$f" ] || continue
+            echo "::group::tail of $f"
+            tail -40 "$f"
+            echo "::endgroup::"
+            { echo "=== $f ==="; grep -E "not ok|error|Error|Assertion|expected|actual|throw|at " "$f" | head -25 || true; } \
+              | sed ':a;N;$!ba;s/\n/%0A/g;s/\r//g' | cut -c1-9000 | sed 's/^/::error title=tail of '"$f"'::/'
+          done
+
+  android:
+    name: Android client
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-client
+    steps:
+      - uses: actions/checkout@v4
+
+      # JDK 17 is what compileOptions/kotlinOptions target in app/build.gradle.kts.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Make the wrapper executable
+        run: chmod +x ./gradlew
+
+      # No local.properties needed: the Android SDK is preinstalled on the runner
+      # and located through ANDROID_HOME / ANDROID_SDK_ROOT.
+      - name: Compile + unit tests (debug)
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest 2>&1 | tee gradle.log
+
+      - name: Assemble a debug APK
+        if: success()
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace assembleDebug 2>&1 | tee -a gradle.log
+
+      - name: Lint (report only — doesn't fail the build)
+        if: success()
+        continue-on-error: true
+        shell: bash
+        run: ./gradlew --no-daemon lintDebug 2>&1 | tee -a gradle.log
+
+      - name: Explain failure
+        if: failure()
+        shell: bash
+        run: |
+          [ -s gradle.log ] || { echo "::error title=Gradle::no output captured"; exit 0; }
+
+          # Unit-test failures: JUnit XML is the authoritative record, and the
+          # Gradle console only prints "There were N failing tests".
+          if compgen -G "app/build/test-results/testDebugUnitTest/*.xml" > /dev/null; then
+            grep -h "<testsuite " app/build/test-results/testDebugUnitTest/*.xml | head -20 || true
+            python3 - <<'PYEOF' > test-failures.txt || true
+          import glob, xml.etree.ElementTree as ET
+          out = []
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              root = ET.parse(path).getroot()
+              for case in root.iter("testcase"):
+                  for bad in list(case.findall("failure")) + list(case.findall("error")):
+                      name = f"{case.get('classname','?')}.{case.get('name','?')}"
+                      msg = (bad.get("message") or "").strip().splitlines()
+                      out.append(f"{name}%0A  {msg[0][:300] if msg else 'no message'}")
+          print("%0A".join(out[:15]))
+          PYEOF
+            echo "::error title=failed Android unit tests::$(cat test-failures.txt)"
+          fi
+
+          echo "::group::Kotlin compiler errors"
+          grep -E "^e: " gradle.log | head -40 || true
+          echo "::endgroup::"
+          # Kotlin emits `e: file:///path/File.kt:12:5 Unresolved reference: foo`.
+          # The abs path is noise, so strip it down to file:line:col.
+          grep -E "^e: " gradle.log | head -60 \
+            | sed -E 's#^e: file://[^ ]*/([^/]+:[0-9]+:[0-9]+)#e: \1#' \
+            | sed ':a;N;$!ba;s/\n/%0A/g;s/\r//g' | cut -c1-9000 \
+            | sed 's/^/::error title=Kotlin compile error::/' || true
+          if grep -qE "Could not (resolve|find|download)|Connection (timed out|reset)|No matching variant" gradle.log; then
+            grep -E "Could not (resolve|find|download)|Connection (timed out|reset)|No matching variant|Could not GET" gradle.log \
+              | head -15 | sed ':a;N;$!ba;s/\n/%0A/g;s/\r//g' | cut -c1-9000 \
+              | sed 's/^/::error title=dependency resolution::/' || true
+          fi
+          echo "::group::FAILURE block"
+          sed -n '/FAILURE: Build failed/,/BUILD FAILED/p' gradle.log | head -40 || true
+          echo "::endgroup::"
+          tail -60 gradle.log
+
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-report
+          path: android-client/app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fleetcam-debug-apk
+          path: android-client/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: android-client/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 7
