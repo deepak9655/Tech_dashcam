@@ -154,7 +154,15 @@ async function main(): Promise<void> {
         /* opening the window is best-effort */
       }
     }
-    setTimeout(() => process.exit(0), process.env.FLEETCAM_NO_WINDOW === '1' ? 0 : 500);
+    // Flush the log before exiting. process.exit() truncates a pending
+    // WriteStream, and this line ("already running at ...") is the only
+    // explanation a user or a support call gets -- verified by the packaged
+    // e2e, which found it missing on Windows.
+    const finish = (): void => {
+      fileLog.close();
+      setTimeout(() => process.exit(0), process.env.FLEETCAM_NO_WINDOW === '1' ? 20 : 500);
+    };
+    finish();
     return;
   }
 
@@ -315,7 +323,19 @@ main().catch((err: Error) => {
   const logPath = path.join(dataDir, 'fleetcam.log');
   // Packaged = nobody is watching a console. Show the failure.
   if (IS_PACKAGED) showErrorDialog('FleetCam could not start', message, logPath);
-  setTimeout(() => process.exit(1), IS_PACKAGED ? 500 : 0);
+  // Flush the log before dying: the fatal message is the thing a technician
+  // reads, and process.exit() would truncate it.
+  setTimeout(
+    () => {
+      try {
+        setFileSink(null);
+      } catch {
+        /* ignore */
+      }
+      process.exit(1);
+    },
+    IS_PACKAGED ? 500 : 50,
+  );
 });
 
 /** stdout that cannot throw when no console is attached (packaged .exe). */

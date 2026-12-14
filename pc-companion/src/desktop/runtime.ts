@@ -112,47 +112,62 @@ export function enableFileLogging(dir: string, filename = 'fleetcam.log'): {
   path: string;
   write: (line: string) => void;
   close: () => void;
+  /** No-op kept for callers that want an explicit flush point. */
+  flush: () => void;
 } {
   const target = path.join(dir, filename);
-  let stream: fs.WriteStream | null = null;
+  let fd: number | null = null;
+  let closed = false;
+
   try {
     fs.mkdirSync(dir, { recursive: true });
     rotateIfLarge(target, 5 * 1024 * 1024);
-    // Open the handle synchronously, with an O_NONBLOCK-style guard.
+    // Open the handle synchronously.
     //
     // `createWriteStream` is asynchronous: on an unwritable path (a full disk, a
-    // read-only volume, `Program Files` without rights) the first write blocks
-    // forever in the threadpool while the open is retried, which hangs the whole
-    // gateway at boot. Opening the fd first turns that into an immediate,
-    // catchable error and the app starts without file logging instead.
-    const fd = fs.openSync(target, 'a');
-    fs.closeSync(fd);
-    stream = fs.createWriteStream(target, { flags: 'a' });
-    stream.on('error', () => {
-      stream = null;
-    });
+    // read-only volume, `Program Files` without rights) the first write can block
+    // in the threadpool while the open is retried, which hangs the whole gateway
+    // at boot. Opening the fd first turns that into an immediate, catchable error
+    // and the app starts without file logging instead.
+    fd = fs.openSync(target, 'a');
   } catch {
-    stream = null;
+    fd = null;
   }
+
+  /**
+   * Write straight through to the fd.
+   *
+   * Buffering looked tidier, but a live install with a healthy disk never
+   * reaches the 64-line boundary while idle, so `fleetcam.log` stayed empty
+   * until shutdown — and "View log" in the tray showed nothing. Small
+   * synchronous writes are the right trade for a file read by a technician.
+   */
+  const writeThrough = (text: string): void => {
+    if (fd === null || closed) return;
+    try {
+      fs.writeSync(fd, text);
+    } catch {
+      /* disk full, handle closed by antivirus — never fatal */
+    }
+  };
+
   return {
     path: target,
     write(line: string): void {
-      const text = `${line}\n`;
-      try {
-        stream?.write(text);
-      } catch {
-        /* ignore */
-      }
-      // Console output is the Logger's job (it adds colour and level tags);
-      // duplicating it here produced every line twice in CI logs.
+      writeThrough(`${line}\n`);
+    },
+    flush(): void {
+      /* writes are unbuffered; kept for callers that want the flush point */
     },
     close(): void {
+      if (closed) return;
+      closed = true;
       try {
-        stream?.end();
+        if (fd !== null) fs.closeSync(fd);
       } catch {
         /* ignore */
       }
-      stream = null;
+      fd = null;
     },
   };
 }
