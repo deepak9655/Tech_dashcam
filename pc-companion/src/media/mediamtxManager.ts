@@ -116,7 +116,7 @@ paths:
       this.status = {
         ...this.status,
         state: 'missing',
-        error: `MediaMTX binary not found at ${this.config.mediamtxPath}. Run "npm run setup:mediamtx".`,
+        error: `MediaMTX binary not found at ${this.config.mediamtxPath}. Install it from the FleetCam tray menu ("Install media engine") or copy mediamtx.exe into the bin folder.`,
       };
       log.warn(this.status.error!);
       return this.status;

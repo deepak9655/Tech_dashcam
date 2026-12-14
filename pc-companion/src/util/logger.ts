@@ -36,6 +36,32 @@ export function onLogEntry(fn: (e: LogEntry) => void): void {
   store.sinks.push(fn);
 }
 
+/**
+ * Extra destination for plain-text lines (a log file, once the app is packaged).
+ * Kept separate from `onLogEntry` sinks because those receive structured
+ * entries for the dashboard, whereas this receives finished strings.
+ */
+let fileSink: ((line: string) => void) | null = null;
+
+export function setFileSink(fn: ((line: string) => void) | null): void {
+  fileSink = fn;
+}
+
+/**
+ * Write to a console that may not exist.
+ *
+ * The packaged .exe is built for the Windows GUI subsystem, so there is no
+ * stdout to write to; `process.stdout.write` throws EPIPE/EBADF there. Logging
+ * must never be the thing that crashes the gateway.
+ */
+function writeConsole(text: string): void {
+  try {
+    if (process.stdout.writable) process.stdout.write(text);
+  } catch {
+    /* no console attached */
+  }
+}
+
 export function logHistory(sinceId = 0): LogEntry[] {
   return store.entries.filter((e) => e.id > sinceId);
 }
@@ -70,9 +96,17 @@ export class Logger {
         /* a broken sink must never break the gateway */
       }
     }
+    if (fileSink) {
+      const t = new Date(entry.ts).toISOString().slice(11, 23);
+      try {
+        fileSink(`${t} [${level.toUpperCase()}] (${this.scope}) ${message}`);
+      } catch {
+        /* a broken sink must never break the gateway */
+      }
+    }
     if (this.pretty) {
       const t = new Date(entry.ts).toISOString().slice(11, 23);
-      process.stdout.write(`${ANSI[level]}${t} [${level.toUpperCase()}] (${this.scope}) ${message}\x1b[0m\n`);
+      writeConsole(`${ANSI[level]}${t} [${level.toUpperCase()}] (${this.scope}) ${message}\x1b[0m\n`);
     }
   }
 

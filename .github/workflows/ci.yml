@@ -1,10 +1,14 @@
 name: CI
 
-# Two independently valuable jobs:
+# Three jobs:
 #   gateway — typecheck, unit tests and the end-to-end socket test on the
 #             platforms the PC companion actually ships to.
 #   android — compile the Kotlin/Compose client against a real JDK + Android SDK,
 #             which cannot be done in the dev sandbox.
+#   installer — build the real Windows installer, then exercise the packaged
+#             .exe (not the source tree). This is the only place the shipping
+#             artifact is actually produced, so it is also the only place
+#             packaging bugs can be caught before a customer sees them.
 
 on:
   push:
@@ -33,9 +37,9 @@ jobs:
       run:
         working-directory: pc-companion
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '20'
           cache: npm
@@ -81,6 +85,101 @@ jobs:
               | sed ':a;N;$!ba;s/\n/%0A/g;s/\r//g' | cut -c1-9000 | sed 's/^/::error title=tail of '"$f"'::/'
           done
 
+  installer:
+    name: Windows installer
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc-companion
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: pc-companion/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # NSIS is NOT preinstalled on windows-latest (verified: exit 127), so it has
+      # to be installed. Chocolatey is on every Windows runner and this takes
+      # ~20s. Doing it here keeps the build reproducible instead of depending on
+      # an image detail that can change under us.
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          if (-not (Test-Path (Join-Path $nsis 'makensis.exe'))) { throw "NSIS install failed" }
+          Add-Content -Path $env:GITHUB_PATH -Value $nsis
+          # `makensis /VERSION` prints the version. (There is no `-VERSION`
+          # switch: it prints the usage banner and exits non-zero, which is how
+          # the first version of this check failed the job instead of the build.)
+          & (Join-Path $nsis 'makensis.exe') /VERSION
+
+      # Assert the compiler is *reachable*, not that its banner parses: NSIS
+      # versions differ on whether /VERSION is supported, and a usage banner
+      # exits non-zero — which failed the gate twice while the tool was fine.
+      # dist.ts locates makensis by absolute path too, so this is a fast fail.
+      - name: Verify NSIS is available
+        shell: bash
+        run: |
+          set -o pipefail
+          { command -v makensis || ls "/c/Program Files (x86)/NSIS/makensis.exe"; } 2>&1 | tee nsis.log
+
+      - name: Build FleetCam.exe + installer
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run dist 2>&1 | tee dist.log
+
+      - name: Assert the installer was produced
+        shell: bash
+        run: |
+          set -o pipefail
+          ls -la release
+          test -f release/FleetCam.exe || { echo "::error title=missing exe::FleetCam.exe was not built"; exit 1; }
+          test -f "release/FleetCam-Setup-1.0.0.exe" || { echo "::error title=missing installer::installer was not built"; exit 1; }
+          # A GUI-subsystem exe is the whole point: a console subsystem here means
+          # double-clicking the installed app pops a black window.
+          # One-liner rather than a heredoc: YAML block scalars keep the leading
+          # indentation, which would make Python fail with IndentationError.
+          python3 -c "import struct;d=open('release/FleetCam.exe','rb').read();o=struct.unpack_from('<I',d,0x3c)[0]+24;s=struct.unpack_from('<H',d,o+68)[0];print('subsystem =',s,'(2 = GUI)');raise SystemExit(0 if s==2 else 1)"
+
+      # Exercise the packaged binary, not tsx: window/asset/log paths only break
+      # once the app is a single executable.
+      - name: Packaged end-to-end test
+        shell: bash
+        run: |
+          set -o pipefail
+          FLEETCAM_E2E_TRACE=1 npx tsx test/packaged.e2e.ts release 2>&1 | tee packaged.log
+
+      - name: Explain failure
+        if: failure()
+        shell: bash
+        run: |
+          for f in nsis.log dist.log packaged.log; do
+            [ -s "$f" ] || continue
+            echo "::group::tail of $f"
+            tail -40 "$f"
+            echo "::endgroup::"
+            { echo "=== $f ==="; grep -E "error|Error|not ok|Assertion|failed|throw" "$f" | head -25 || true; } \
+              | sed ':a;N;$!ba;s/\n/%0A/g;s/\r//g' | cut -c1-9000 | sed 's/^/::error title=tail of '"$f"'::/'
+          done
+
+      - name: Upload installer
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fleetcam-windows-installer
+          path: |
+            pc-companion/release/FleetCam-Setup-*.exe
+            pc-companion/release/build-info.json
+          retention-days: 30
+          if-no-files-found: error
+
   android:
     name: Android client
     runs-on: ubuntu-latest
@@ -88,7 +187,7 @@ jobs:
       run:
         working-directory: android-client
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # JDK 17 is what compileOptions/kotlinOptions target in app/build.gradle.kts.
       - uses: actions/setup-java@v5

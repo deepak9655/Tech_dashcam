@@ -13,7 +13,25 @@ Dashcam (4G / Wi-Fi) ──► :7808 JT/T 808  ──► gateway ──► dashb
 
 ---
 
-## Quick start
+## Two ways to run it
+
+### A. Installed app (what a customer gets)
+
+`FleetCam-Setup-<version>.exe` — double-click, Next, Next, Finish. No Node, no
+npm, no command prompt, no browser. Full guide: **[INSTALL.md](INSTALL.md)**.
+
+FleetCam.exe is a **self-contained** executable (~100 MB) built with Node's
+single-executable support, so the PC needs no runtime installed. The window is
+WebView2, which ships with Windows 10/11; the tray is PowerShell + WinForms.
+
+Build it yourself (Windows, or cross-compile from Linux):
+
+```bash
+npm install
+npm run dist            # → release/FleetCam.exe + release/FleetCam-Setup-1.0.0.exe
+```
+
+### B. From source (development)
 
 ```bash
 cd pc-companion
@@ -28,7 +46,8 @@ window stops the gateway, the way normal software behaves. Nothing is served to
 the public internet and there is no browser address bar to remember.
 
 If the GUI runtime is unavailable — headless Linux, a server, an RDP session
-without a desktop, or CI — the gateway keeps running and simply prints the URL:
+without a desktop, or CI — the gateway keeps running and simply prints the URL.
+The same switches apply to the installed app:
 
 ```bash
 FLEETCAM_NO_WINDOW=1 npm start     # headless (servers/systemd)
@@ -272,3 +291,38 @@ npx pkg dist/index.js --targets node20-win-x64 --output FleetCamCompanion.exe
 ```
 
 Ship it next to `bin/mediamtx.exe`, `bin/ffmpeg.exe`, `public/` and `data/`.
+
+## Packaging and the installer
+
+| Piece | File | What it does |
+|---|---|---|
+| Bundler | `scripts/package.ts` | esbuild → one .js, then Node SEA → `FleetCam.exe` |
+| Icon | `scripts/exeicon.ts` | rewrites PE resources via `resedit` (7 sizes) |
+| Windowed | `scripts/pe.ts` | console → GUI subsystem, so no black console window |
+| Installer | `installer/fleetcam.nsi` | NSIS: shortcuts, firewall, uninstall, autostart |
+| Staging | `scripts/dist.ts` | mirrors the build output for the installer |
+| Provisioner | `installer/provision-engine.ps1` | tray-driven MediaMTX/ffmpeg download |
+
+Two details are load-bearing and easy to break:
+
+- **`FleetCam.exe` is built for the Windows *GUI* subsystem.** Node's own binary
+  is a console app; shipped as-is, double-clicking it opens the black window this
+  whole change exists to remove. `scripts/pe.ts` flips one word in the optional
+  header. The consequence — there may be no stdout — is handled by
+  `src/desktop/runtime.ts` (file log) and the MessageBox on fatal start.
+- **`tray.ps1` must sit beside the exe.** `__dirname` inside the SEA bundle is
+  the executable's folder, so the tray script, `assets/`, `public/` and `bin/`
+  are all siblings of `FleetCam.exe`. `test/installer.test.ts` asserts this
+  layout, and `test/packaged.e2e.ts` exercises the real binary.
+
+### Verifying
+
+```bash
+npm test                     # unit: PE, icon, installer script, paths, checklist
+npx tsx test/packaged.e2e.ts release   # runs the packaged exe end to end
+```
+
+`packaged.e2e.ts` starts the built binary with a detached stdio, checks the
+dashboard and onboarding API, confirms the log file appears in the data dir,
+then starts a second copy on the same port and asserts it exits with a
+plain-language explanation rather than hanging or dumping a stack trace.

@@ -6,22 +6,30 @@
   machine, so this needs no build step, no native module and no bundling.
 
   Menu:
-    Open FleetCam      -> launch the window (or the default browser if the shell is absent)
-    Open data folder   -> recordings / logs
-    Copy dashboard URL -> clipboard, for another machine on the LAN
-    Quit               -> stop the gateway
+    Open FleetCam           -> launch the window (or the browser if no shell)
+    Install media engine    -> one-click MediaMTX/ffmpeg download
+    Open data folder        -> recordings / logs
+    View log                -> the file support will ask for
+    Copy dashboard URL      -> clipboard, for another machine on the LAN
+    Quit                    -> stop the gateway
 
   Arguments are supplied by the caller:
     -Url     dashboard URL
     -DataDir folder to reveal in Explorer
     -Title   tooltip / menu label
     -Exe     path to the launcher to re-invoke for "Open" (optional)
+    -BinDir  app's bin/ folder; where the media engine is installed
+    -AppDir  app folder, used to run the provisioning script
+    -IconFile bundled .ico for the tray (optional)
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Url,
   [Parameter(Mandatory = $true)][string]$DataDir,
   [string]$Title = 'FleetCam',
-  [string]$Exe = ''
+  [string]$Exe = '',
+  [string]$BinDir = '',
+  [string]$AppDir = '',
+  [string]$IconFile = ''
 )
 
 Add-Type -AssemblyName System.Windows.Forms
@@ -36,7 +44,13 @@ $notify = New-Object System.Windows.Forms.NotifyIcon
 $notify.Text = "$Title — gateway running"
 $notify.Visible = $true
 
-# Draw a small van icon at runtime instead of shipping an .ico file.
+# Prefer the real icon so the tray matches the shortcut and taskbar.
+$trayIcon = $null
+if ($IconFile -and (Test-Path $IconFile)) {
+  try { $trayIcon = New-Object System.Drawing.Icon($IconFile) } catch { $trayIcon = $null }
+}
+
+# Draw a small van icon at runtime if no .ico was supplied.
 $bmp = New-Object System.Drawing.Bitmap 32, 32
 $g = [System.Drawing.Graphics]::FromImage($bmp)
 $g.SmoothingMode = 'AntiAlias'
@@ -48,7 +62,8 @@ $dark = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(1
 $g.FillEllipse($dark, 7, 21, 7, 7)
 $g.FillEllipse($dark, 19, 21, 7, 7)
 $g.Dispose()
-$notify.Icon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+if ($trayIcon) { $notify.Icon = $trayIcon }
+else { $notify.Icon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon()) }
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 
@@ -72,9 +87,50 @@ $copy.add_Click({
   }
 })
 
+# The single highest-value action for a new install: fetching the media engine
+# without a terminal. Runs in the background so the menu cannot hang.
+$engine = $menu.Items.Add('Install media engine')
+$engine.add_Click({
+  if (-not $BinDir) { return }
+  $have = ''
+  foreach ($name in @('mediamtx.exe', 'mediamtx')) {
+    $candidate = Join-Path $BinDir $name
+    if (Test-Path $candidate) { $have = $candidate; break }
+  }
+  if ($have) {
+    $notify.ShowBalloonTip(2000, $Title, 'Media engine is already installed.', 'Info')
+    return
+  }
+  $notify.ShowBalloonTip(3000, $Title, 'Downloading the media engine… you will be told when it finishes.', 'Info')
+  $script = if ($AppDir) { Join-Path $AppDir 'provision-engine.ps1' } else { '' }
+  if (-not $script -or -not (Test-Path $script)) {
+    $notify.ShowBalloonTip(4000, $Title, 'Cannot find the installer helper. Copy mediamtx.exe into the bin folder instead.', 'Warning')
+    return
+  }
+  $job = Start-Process -FilePath 'powershell.exe' `
+    -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', $script) `
+    -PassThru -WindowStyle Hidden
+  $job.WaitForExit(180000) | Out-Null
+  # provision-engine.ps1 writes its result here.
+  $resultFile = Join-Path $DataDir 'provision-result.txt'
+  $result = if (Test-Path $resultFile) { (Get-Content $resultFile -Raw).Trim() } else { '' }
+  if ($result -like 'OK*') {
+    $notify.ShowBalloonTip(4000, $Title, 'Media engine installed. Restart FleetCam to enable video.', 'Info')
+  } else {
+    $notify.ShowBalloonTip(6000, $Title, "Media engine install failed. $result", 'Error')
+  }
+})
+
 $folder = $menu.Items.Add('Open data folder')
 $folder.add_Click({
   if ($DataDir -and (Test-Path $DataDir)) { Start-Process explorer.exe $DataDir }
+})
+
+$logItem = $menu.Items.Add('View log')
+$logItem.add_Click({
+  $log = Join-Path $DataDir 'fleetcam.log'
+  if (Test-Path $log) { Start-Process notepad.exe $log }
+  else { $notify.ShowBalloonTip(2000, $Title, 'No log file yet.', 'Info') }
 })
 
 $null = $menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))

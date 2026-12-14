@@ -62,6 +62,11 @@ export class WsHub {
 
   attach(server: Server): void {
     this.wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4 * 1024 * 1024 });
+    // Without this listener, any listen/socket error on the WS server surfaces as
+    // an unhandled 'error' event and takes the whole process down with a raw
+    // Node stack. That is the worst possible experience for an installed app:
+    // no window, no log, just a vanish. Log it and keep the dashboard alive.
+    this.wss.on('error', (err: Error) => log.error(`websocket server error: ${err.message}`));
     this.wss.on('connection', (socket, req) => this.onConnection(socket, req.headers['user-agent'] ?? ''));
     this.heartbeat = setInterval(() => {
       for (const c of this.clients) {
