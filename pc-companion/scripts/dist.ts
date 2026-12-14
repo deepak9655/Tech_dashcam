@@ -65,6 +65,9 @@ export function buildInstaller(stageDir: string, outFile: string, version: strin
     `/DVERSION=${version}`,
     `/DSTAGE_DIR=${stageDir}`,
     `/DOUT_FILE=${outFile}`,
+    // The script itself must be the final argument. Omitting it made makensis
+    // print its usage banner and exit 1 -- with settings that were all valid.
+    path.basename(nsi),
   ];
   const res = spawnSync(makensis, args, { encoding: 'utf8', cwd: path.dirname(nsi) });
   if (res.status !== 0) {

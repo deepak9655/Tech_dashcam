@@ -99,20 +99,17 @@ Function AddFirewallRules
   nsExec::ExecToLog 'netsh advfirewall firewall add rule name="FleetCam JT/T 1078" dir=in action=allow protocol=TCP localport=7107 profile=private,domain'
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="FleetCam Dashboard"'
   nsExec::ExecToLog 'netsh advfirewall firewall add rule name="FleetCam Dashboard" dir=in action=allow protocol=TCP localport=3000 profile=private,domain'
-  Pop $0
 FunctionEnd
 
 Function RemoveFirewallRules
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="FleetCam JT/T 808"'
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="FleetCam JT/T 1078"'
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="FleetCam Dashboard"'
-  Pop $0
 FunctionEnd
 
 ; Stop a running instance so files are not locked during upgrade/uninstall.
 Function StopRunning
   nsExec::ExecToLog 'taskkill /IM ${APP_EXE} /F'
-  Pop $0
   Sleep 600
 FunctionEnd
 
@@ -253,6 +250,5 @@ SectionEnd
 
 Function un.StopRunning
   nsExec::ExecToLog 'taskkill /IM ${APP_EXE} /F'
-  Pop $0
   Sleep 600
 FunctionEnd
