@@ -37,9 +37,9 @@ jobs:
       run:
         working-directory: pc-companion
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '20'
           cache: npm
@@ -92,9 +92,9 @@ jobs:
       run:
         working-directory: pc-companion
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '20'
           cache: npm
@@ -103,9 +103,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # makensis ships with NSIS on the windows-latest image; the build treats a
-      # missing compiler as a skipped step, so assert it up front rather than
-      # discovering a silently missing installer at the end.
+      # NSIS is NOT preinstalled on windows-latest (verified: exit 127), so it has
+      # to be installed. Chocolatey is on every Windows runner and this takes
+      # ~20s. Doing it here keeps the build reproducible instead of depending on
+      # an image detail that can change under us.
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          if (-not (Test-Path (Join-Path $nsis 'makensis.exe'))) { throw "NSIS install failed" }
+          Add-Content -Path $env:GITHUB_PATH -Value $nsis
+          & (Join-Path $nsis 'makensis.exe') -VERSION
+
       - name: Verify NSIS is available
         shell: bash
         run: |
@@ -170,7 +180,7 @@ jobs:
       run:
         working-directory: android-client
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # JDK 17 is what compileOptions/kotlinOptions target in app/build.gradle.kts.
       - uses: actions/setup-java@v5
