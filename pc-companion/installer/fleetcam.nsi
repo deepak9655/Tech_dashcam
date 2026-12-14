@@ -129,6 +129,17 @@ Section "!${APP_NAME} (required)" SEC_MAIN
   File "${STAGE_DIR}\INSTALL.md"
   File "${STAGE_DIR}\provision-engine.ps1"
 
+  ; Native window runtime. Without these files the app cannot open a window and
+  ; falls back to the browser -- which is why the first installer left the user
+  ; typing localhost by hand. launcher.exe must be the entry point on Windows:
+  ; it applies the WebView2 loopback exemption so the window can load
+  ; http://localhost:3000. webview.exe, webview.dll and WebView2Loader.dll sit
+  ; beside it because launcher.exe forwards its flags to webview.exe.
+  RMDir /r "$INSTDIR\node_modules\webview"
+  SetOutPath "$INSTDIR\node_modules\webview\bin\windows-amd64"
+  File "${STAGE_DIR}\node_modules\webview\bin\windows-amd64\*.*"
+  SetOutPath "$INSTDIR"
+
   SetOutPath "$INSTDIR\public"
   File /r "${STAGE_DIR}\public\*.*"
 
@@ -224,6 +235,7 @@ Section "Uninstall"
   Delete "$INSTDIR\build-info.json"
   Delete "$INSTDIR\tray.ps1"
   RMDir /r "$INSTDIR\assets"
+  RMDir /r "$INSTDIR\node_modules"
   RMDir "$INSTDIR"
 
   DeleteRegKey HKCU "${UNINST_KEY}"

@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { appRoot, binDir } from './runtime';
 
-export type ShellMode = 'window' | 'tray' | 'none';
+export type ShellMode = 'window' | 'browser' | 'tray' | 'none';
 
 export interface ShellOptions {
   /** URL the window should show. */
@@ -50,7 +50,20 @@ export interface ShellHandle {
 // Packaged installs live under the exe; source runs stay under the repo.
 const root = appRoot();
 
-/** Resolve the bundled webview binary for this platform, if it ships one. */
+/**
+ * Resolve the bundled webview binary for this platform, if it ships one.
+ *
+ * On Windows this must be **launcher.exe**, not webview.exe. WebView2 runs in
+ * an AppContainer which is denied loopback access by default, so a window
+ * pointed at http://localhost:3000 loads forever with a blank page unless the
+ * loopback exemption has been applied. launcher.exe does exactly that (and
+ * re-launches itself elevated the first time), then forwards every flag to
+ * webview.exe. The upstream README is explicit that a distributed app's
+ * shortcut should point at launcher.exe.
+ *
+ * The surrounding files (webview.exe, webview.dll, WebView2Loader.dll) must sit
+ * beside it — they are copied together by scripts/package.ts.
+ */
 export function findWebviewBinary(): string | null {
   const target =
     process.platform === 'win32'
@@ -58,16 +71,40 @@ export function findWebviewBinary(): string | null {
       : process.platform === 'darwin'
         ? 'darwin-amd64'
         : 'linux-amd64';
-  for (const base of [
-    path.join(root, 'node_modules', 'webview', 'bin', target),
-    path.join(root, 'node_modules', 'webview', 'bin', target, 'launcher.exe'),
-  ]) {
-    const candidate = fs.existsSync(base) && fs.statSync(base).isDirectory()
-      ? path.join(base, process.platform === 'win32' ? 'webview.exe' : 'webview')
-      : base;
+  const dir = path.join(root, 'node_modules', 'webview', 'bin', target);
+  const names =
+    process.platform === 'win32' ? ['launcher.exe', 'webview.exe'] : ['webview', 'launcher'];
+  for (const name of names) {
+    const candidate = path.join(dir, name);
     if (fs.existsSync(candidate)) return candidate;
   }
   return null;
+}
+
+/**
+ * Open the dashboard in the user's default browser.
+ *
+ * The last-resort path when no native window can be shown. Earlier this skipped
+ * straight to printing a URL, which is how the operator ended up typing
+ * localhost into Chrome by hand — the exact thing the app exists to avoid.
+ * Returns true if the launch command was issued.
+ */
+export function openInBrowser(url: string): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { spawn: spawnChild } = require('node:child_process') as typeof import('node:child_process');
+  try {
+    if (process.platform === 'win32') {
+      // `start` is a cmd builtin; the empty string is its title argument.
+      spawnChild('cmd', ['/c', 'start', '', url], { stdio: 'ignore', windowsHide: true, detached: true }).unref();
+    } else if (process.platform === 'darwin') {
+      spawnChild('open', [url], { stdio: 'ignore', detached: true }).unref();
+    } else {
+      spawnChild('xdg-open', [url], { stdio: 'ignore', detached: true }).unref();
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -143,6 +180,15 @@ function startTray(opts: ShellOptions, log: NonNullable<ShellOptions['log']>): C
   return child;
 }
 
+/** Open the browser when no window is possible; log either way. */
+function tryBrowser(url: string, log: NonNullable<ShellOptions['log']>): boolean {
+  if (process.env.FLEETCAM_NO_BROWSER === '1') return false;
+  const ok = openInBrowser(url);
+  if (ok) log('info', `opened the dashboard in the default browser: ${url}`);
+  else log('warn', `could not open a browser — the dashboard is at ${url}`);
+  return ok;
+}
+
 /**
  * Try to give the operator a real application window.
  *
@@ -160,9 +206,13 @@ export async function openShell(opts: ShellOptions): Promise<ShellHandle> {
     // Still offer the tray when only the *window* is unavailable (e.g. an RDP
     // session with a desktop but no WebView2 runtime).
     if (trayWanted) trayChild = startTray(opts, log);
+    // Never leave the operator staring at nothing with a URL only in a log
+    // file: open the default browser instead. FLEETCAM_NO_BROWSER=1 disables
+    // this for headless/servers, where a browser popup would be wrong.
+    const browserNote = tryBrowser(opts.url, log);
     return {
-      mode: trayChild ? 'tray' : 'none',
-      detail: availability.reason,
+      mode: browserNote ? 'browser' : trayChild ? 'tray' : 'none',
+      detail: browserNote ? `${availability.reason}; opened the default browser` : availability.reason,
       close: () => trayChild?.kill(),
     };
   }
@@ -173,7 +223,12 @@ export async function openShell(opts: ShellOptions): Promise<ShellHandle> {
   } catch (err) {
     log('warn', `could not open window: ${(err as Error).message}`);
     if (trayWanted) trayChild = startTray(opts, log);
-    return { mode: trayChild ? 'tray' : 'none', detail: (err as Error).message, close: () => trayChild?.kill() };
+    const browserNote = tryBrowser(opts.url, log);
+    return {
+      mode: browserNote ? 'browser' : trayChild ? 'tray' : 'none',
+      detail: (err as Error).message,
+      close: () => trayChild?.kill(),
+    };
   }
 
   if (trayWanted) trayChild = startTray(opts, log);
