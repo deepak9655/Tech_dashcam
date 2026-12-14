@@ -341,3 +341,42 @@ test('installer: nsExec results are popped, or popped deliberately', () => {
   assert.ok(execs > 0, 'expected the installer to run netsh/icacls');
   assert.ok(pops <= execs, `more Pops (${pops}) than nsExec calls (${execs})`);
 });
+
+test('packaging: the native window runtime is bundled as a sidecar', () => {
+  // The first installer shipped none of these, so openShell reported
+  // "optional dependency webview missing" and the shortcut opened nothing --
+  // the user had to type localhost into a browser by hand.
+  const source = fs.readFileSync(path.join(pkgRoot, 'scripts', 'package.ts'), 'utf8');
+  assert.match(source, /node_modules.*webview.*bin/);
+  assert.match(source, /windows-amd64/);
+  // launcher.exe is the entry point on Windows: it applies the WebView2
+  // loopback exemption, without which the window cannot reach localhost.
+  assert.match(source, /launcher\.exe is the entry point|entry point MUST be launcher\.exe/);
+});
+
+test('shell: prefers launcher.exe on Windows, for the loopback exemption', () => {
+  const source = fs.readFileSync(path.join(pkgRoot, 'src', 'desktop', 'shell.ts'), 'utf8');
+  // Order matters: launcher first, webview.exe only as a fallback.
+  const match = source.match(/process\.platform === 'win32' \? \[([^\]]+)\]/);
+  assert.ok(match, 'win32 binary preference list not found');
+  const first = match![1]!.split(',')[0]!.trim().replace(/^'|'$/g, '');
+  assert.equal(first, 'launcher.exe');
+});
+
+test('installer: ships the webview binaries beside the exe', () => {
+  const nsi = fs.readFileSync(path.join(pkgRoot, 'installer', 'fleetcam.nsi'), 'utf8');
+  assert.match(nsi, /node_modules\\webview\\bin\\windows-amd64/);
+  assert.match(nsi, /File "\$\{STAGE_DIR\}\\node_modules\\webview\\bin\\windows-amd64\\\*\.\*"/);
+  // Upgrades and uninstall must not leave a stale runtime behind.
+  assert.match(nsi, /RMDir \/r "\$INSTDIR\\node_modules\\webview"/);
+  assert.match(nsi, /RMDir \/r "\$INSTDIR\\node_modules"/);
+});
+
+test('shell: opens the default browser when no window can be shown', () => {
+  const source = fs.readFileSync(path.join(pkgRoot, 'src', 'desktop', 'shell.ts'), 'utf8');
+  // The old fallback printed a URL and stopped, which is the "type localhost
+  // yourself" experience. It must now actually open something.
+  assert.match(source, /export function openInBrowser/);
+  assert.match(source, /mode: browserNote \? 'browser'/);
+  assert.match(source, /FLEETCAM_NO_BROWSER/);
+});

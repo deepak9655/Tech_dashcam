@@ -174,7 +174,7 @@ export function fetchNodeBinary(platform: string, arch: string, workDir: string)
 }
 
 /** Copy the dashboard + sidecars next to the exe so the exe is relocatable. */
-export function copySidecars(outDir: string): string[] {
+export function copySidecars(outDir: string, platform: string = process.platform): string[] {
   const sidecars: string[] = [];
   const publicSrc = path.join(pkgRoot, 'public');
   const publicDst = path.join(outDir, 'public');
@@ -204,6 +204,40 @@ export function copySidecars(outDir: string): string[] {
   if (fs.existsSync(provSrc)) {
     fs.copyFileSync(provSrc, path.join(outDir, 'provision-engine.ps1'));
     sidecars.push('provision-engine.ps1');
+  }
+
+  // ---- Desktop shell binaries (the native window) ----
+  //
+  // This is the piece that was missing from the first installer, and why a
+  // shortcut opened nothing: the app looked for node_modules/webview/bin/<target>
+  // relative to FleetCam.exe, found nothing (node_modules is never shipped), and
+  // fell back to printing a URL — leaving the user to type localhost by hand.
+  //
+  // On Windows the entry point MUST be launcher.exe, not webview.exe: WebView2
+  // runs in an app container that is denied loopback access by default, and
+  // launcher.exe applies the loopback exemption (CheckNetIsolation
+  // LoopbackExempt) before starting the real binary. Shipping webview.exe alone
+  // produces a window that loads forever with a blank page.
+  const webviewSrc = path.join(pkgRoot, 'node_modules', 'webview', 'bin');
+  if (fs.existsSync(webviewSrc)) {
+    const target = platform === 'win32' ? 'windows-amd64' : platform === 'darwin' ? 'darwin-amd64' : 'linux-amd64';
+    const from = path.join(webviewSrc, target);
+    if (fs.existsSync(from)) {
+      const to = path.join(outDir, 'node_modules', 'webview', 'bin', target);
+      fs.mkdirSync(to, { recursive: true });
+      for (const file of fs.readdirSync(from)) {
+        const src = path.join(from, file);
+        if (!fs.statSync(src).isFile()) continue;
+        fs.copyFileSync(src, path.join(to, file));
+        // npm does not preserve the exec bit on the shipped binary.
+        if (platform !== 'win32' && (file === 'webview' || file === 'launcher')) fs.chmodSync(path.join(to, file), 0o755);
+        sidecars.push(`node_modules/webview/bin/${target}/${file}`);
+      }
+    } else {
+      console.warn(`  warning: no webview binary for ${target}; the app will fall back to opening a browser`);
+    }
+  } else {
+    console.warn('  warning: the optional "webview" package is not installed; the app will fall back to opening a browser');
   }
 
   // Docs a technician may need offline.
@@ -241,7 +275,7 @@ export function packageApp(opts: PackageOptions): PackageResult {
   fs.mkdirSync(outDir, { recursive: true });
 
   const bundle = bundleEntry(outDir, opts.quiet);
-  const sidecars = copySidecars(outDir);
+  const sidecars = copySidecars(outDir, platform!);
 
   const nodeBinary = fetchNodeBinary(platform!, arch!, workDir);
   const exe = path.join(outDir, exeName(platform!));
