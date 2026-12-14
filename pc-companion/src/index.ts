@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import http from 'node:http';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { loadConfig } from './config';
 import { GatewayState } from './state';
@@ -18,7 +17,7 @@ import { PairingService } from './pairing/pairingService';
 import { CommandService } from './commands';
 import { buildApi } from './http/api';
 import { WsHub } from './http/wsHub';
-import { openShell, windowAvailability } from './desktop/shell';
+import { openShell } from './desktop/shell';
 import { onboardingReport } from './http/api';
 
 const log = new Logger('main');
@@ -165,7 +164,6 @@ async function main(): Promise<void> {
   // FLEETCAM_NO_WINDOW=1 keeps the process headless (servers, CI, systemd).
   let shell: Awaited<ReturnType<typeof openShell>> | null = null;
   if (process.env.FLEETCAM_NO_WINDOW !== '1') {
-    const availability = windowAvailability();
     const dashUrl = `http://localhost:${config.httpPort}`;
     shell = await openShell({
       url: dashUrl,
@@ -186,9 +184,7 @@ async function main(): Promise<void> {
       process.stdout.write(`              open http://localhost:${config.httpPort} in a browser\n`);
     }
     process.stdout.write(`\x1b[36m${line}\x1b[0m\n\n`);
-    void availability;
   }
-  void os;
 
   let shuttingDown = false;
   const shutdown = (signal: string): void => {
