@@ -33,7 +33,7 @@ export class PairingService {
   payload(hostOverride?: string): PairingPayload {
     const net = this.network.current;
     const host = hostOverride || net.publicHost || net.preferredIp || '127.0.0.1';
-    const remoteHost = this.tunnel.status.tcpEndpoint?.split(':')[0];
+    const remoteHost = this.config.jt808PublicHost || this.tunnel.status.tcpEndpoint?.split(':')[0];
     const wsBase = `ws://${host}:${this.config.httpPort}/ws`;
     return {
       v: 1,
@@ -101,8 +101,10 @@ export class PairingService {
 
   smsTemplates(hostOverride?: string): SmsTemplates {
     const payload = this.payload(hostOverride);
-    const tcpHost = this.tunnel.status.tcpEndpoint ?? `${payload.host}:${this.config.jt808Port}`;
-    const [host, port] = tcpHost.includes(':') ? tcpHost.split(':') : [tcpHost, String(this.config.jt808Port)];
+    const tcpHost = this.config.jt808PublicHost
+      ? `${this.config.jt808PublicHost}:${this.config.jt808PublicPort}`
+      : this.tunnel.status.tcpEndpoint ?? `${payload.host}:${this.config.jt808Port}`;
+    const [host, port] = tcpHost.includes(':') ? tcpHost.split(':') : [tcpHost, String(this.config.jt808PublicPort)];
     return {
       tcpServer: `*TCP1#${host},${port}*`,
       apn: '*APN#internet*',

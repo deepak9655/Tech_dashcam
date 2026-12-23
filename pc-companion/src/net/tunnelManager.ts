@@ -34,6 +34,8 @@ export interface TunnelStatus {
 export class TunnelManager {
   private proc: ChildProcessByStdio<null, Readable, Readable> | null = null;
   private restartTimer?: NodeJS.Timeout;
+  private stopping = false;
+  private retryAttempt = 0;
   status: TunnelStatus;
 
   constructor(private readonly config: GatewayConfig) {
@@ -61,6 +63,12 @@ export class TunnelManager {
   }
 
   start(): void {
+    this.stopping = false;
+    if (this.proc) return;
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = undefined;
+    }
     const argv = this.command();
     if (!argv) {
       this.update({ status: 'disabled', mode: 'none', detail: 'no tunnel configured' });
@@ -82,15 +90,30 @@ export class TunnelManager {
     proc.on('exit', (code) => {
       log.warn(`tunnel exited with code ${code}`);
       this.proc = null;
-      this.update({ status: code === 0 ? 'stopped' : 'error', detail: `exit code ${code}` });
-      // Auto-recover; tunnel drops are routine on mobile networks.
-      this.restartTimer = setTimeout(() => this.start(), 15_000);
-      this.restartTimer.unref();
+      if (this.stopping) return;
+      this.update({ status: 'error', detail: `exit code ${code}` });
+      this.scheduleRestart();
     });
     proc.on('error', (err) => {
       this.update({ status: 'error', detail: `spawn failed: ${err.message}` });
       log.error(`tunnel spawn failed: ${err.message}. Install the provider CLI or set TUNNEL_COMMAND.`);
+      this.proc = null;
+      this.scheduleRestart();
     });
+  }
+
+  private scheduleRestart(): void {
+    if (this.stopping || this.restartTimer) return;
+    // Fast recovery for transient WAN drops, with a cap so a missing CLI or
+    // disabled account does not create a tight crash/restart loop.
+    const delay = Math.min(60_000, 5_000 * 2 ** Math.min(this.retryAttempt, 4));
+    this.retryAttempt += 1;
+    log.info(`retrying tunnel in ${Math.round(delay / 1000)}s`);
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = undefined;
+      this.start();
+    }, delay);
+    this.restartTimer.unref();
   }
 
   private scan(chunk: string): void {
@@ -100,6 +123,7 @@ export class TunnelManager {
       if (match) {
         const endpoint = this.normalize(match);
         if (endpoint) {
+          this.retryAttempt = 0;
           this.update({ status: 'running', url: endpoint.url, tcpEndpoint: endpoint.tcp });
           log.info(`tunnel up: ${endpoint.url} (TCP ${endpoint.tcp})`);
         }
@@ -131,7 +155,9 @@ export class TunnelManager {
   }
 
   stop(): void {
+    this.stopping = true;
     if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = undefined;
     this.proc?.kill();
     this.proc = null;
     this.update({ status: 'stopped' });

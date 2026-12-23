@@ -128,6 +128,10 @@ Section "!${APP_NAME} (required)" SEC_MAIN
   File "${STAGE_DIR}\DEPLOY.md"
   File "${STAGE_DIR}\INSTALL.md"
   File "${STAGE_DIR}\provision-engine.ps1"
+  RMDir /r "$INSTDIR\docs"
+  SetOutPath "$INSTDIR\docs"
+  File /r "${STAGE_DIR}\docs\*.*"
+  SetOutPath "$INSTDIR"
 
   ; Native window runtime. Without these files the app cannot open a window and
   ; falls back to the browser -- which is why the first installer left the user
@@ -165,6 +169,7 @@ Section "!${APP_NAME} (required)" SEC_MAIN
   ; ---- Start menu + desktop shortcuts ----
   CreateDirectory "$SMPROGRAMS\FleetCam"
   CreateShortcut "$SMPROGRAMS\FleetCam\${APP_SHORT}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+  CreateShortcut "$SMPROGRAMS\FleetCam\FleetCam Server.lnk" "$INSTDIR\${APP_EXE}" "--server" "$INSTDIR\${APP_EXE}" 0
   CreateShortcut "$SMPROGRAMS\FleetCam\Open data folder.lnk" "$PROGRAMDATA\FleetCam" "" "" 0
   CreateShortcut "$SMPROGRAMS\FleetCam\Uninstall ${APP_SHORT}.lnk" "$INSTDIR\Uninstall.exe"
   CreateShortcut "$DESKTOP\${APP_SHORT}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
@@ -194,6 +199,9 @@ Section "!${APP_NAME} (required)" SEC_MAIN
   ; inherited ACLs, which would leave the app unable to write its own log.
   CreateDirectory "$PROGRAMDATA\FleetCam"
   CreateDirectory "$PROGRAMDATA\FleetCam\recordings"
+  SetOutPath "$PROGRAMDATA\FleetCam"
+  File /oname=gateway.env.example "${STAGE_DIR}\gateway.env.example"
+  SetOutPath "$INSTDIR"
   nsExec::ExecToLog 'icacls "$PROGRAMDATA\FleetCam" /grant *S-1-5-32-545:(OI)(CI)M /T /C'
   Pop $0
 
@@ -206,8 +214,10 @@ Section "!${APP_NAME} (required)" SEC_MAIN
   Call AddFirewallRules
 SectionEnd
 
-Section /o "Start FleetCam when I sign in" SEC_AUTOSTART
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "FleetCam" '"$INSTDIR\${APP_EXE}" --autostart'
+Section /o "Start headless gateway when I sign in" SEC_AUTOSTART
+  ; Logon startup runs under the installing user so that its tunnel-agent
+  ; credentials are available, and it does not open a browser/window.
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "FleetCam" '"$INSTDIR\${APP_EXE}" --server'
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -232,6 +242,7 @@ Section "Uninstall"
   Delete "$INSTDIR\DEPLOY.md"
   Delete "$INSTDIR\INSTALL.md"
   Delete "$INSTDIR\provision-engine.ps1"
+  RMDir /r "$INSTDIR\docs"
   Delete "$INSTDIR\build-info.json"
   Delete "$INSTDIR\tray.ps1"
   RMDir /r "$INSTDIR\assets"

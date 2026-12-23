@@ -249,6 +249,21 @@ export function copySidecars(outDir: string, platform: string = process.platform
     }
   }
 
+  // Packaged operators configure persistent settings under %PROGRAMDATA%.
+  const envExample = path.join(pkgRoot, '.env.example');
+  if (fs.existsSync(envExample)) {
+    fs.copyFileSync(envExample, path.join(outDir, 'gateway.env.example'));
+    sidecars.push('gateway.env.example');
+  }
+
+  // Deployment and vendor command reference documents used during 4G setup.
+  const docsSrc = path.join(pkgRoot, 'docs');
+  if (fs.existsSync(docsSrc)) {
+    const docsDst = path.join(outDir, 'docs');
+    fs.cpSync(docsSrc, docsDst, { recursive: true });
+    sidecars.push('docs/4g-onsite-server.md', 'docs/vendor/EH15-sms-command-catalog.csv');
+  }
+
   // Bundled engine binaries, if provisioning already fetched them.
   const binSrc = path.join(pkgRoot, 'bin');
   const binDst = path.join(outDir, 'bin');

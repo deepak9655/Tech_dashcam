@@ -1,9 +1,10 @@
 # FleetCam Studio — PC Companion Gateway
 
-Local, zero-cloud server for the **BSJ T98 4G dual-channel dashcam**. It speaks
-**JT/T 808** (telematics + device control) and **JT/T 1078-2016** (live video /
-playback) so the camera can be tested, configured and streamed entirely from a
-technician's Windows laptop — no vendor cloud, no SIM data to a third party.
+Onsite gateway for the **BSJ T98 4G dual-channel dashcam**. It speaks **JT/T 808**
+(telematics + device control) and **JT/T 1078-2016** (live video / playback).
+The gateway and data stay on the PC. A direct public-IP route needs no relay;
+when a site is behind CGNAT, an optional TCP tunnel provider can supply the
+reachability path (that provider then carries the tunneled traffic).
 
 ```
 Dashcam (4G / Wi-Fi) ──► :7808 JT/T 808  ──► gateway ──► dashboard (REST+WS)
@@ -53,7 +54,15 @@ The same switches apply to the installed app:
 FLEETCAM_NO_WINDOW=1 npm start     # headless (servers/systemd)
 FLEETCAM_NO_TRAY=1   npm start     # window, no tray
 FLEETCAM_KEEP_RUNNING=1 npm start  # keep serving after the window closes
+FleetCam.exe --server              # headless 4G/on-site mode (no browser/window)
 ```
+
+For the dedicated 24/7 onsite-PC deployment with remote 4G cameras, see
+**[4G onsite server setup](docs/4g-onsite-server.md)**. `--server` leaves the
+JT/T listeners running without a browser/window, disables mDNS discovery, and
+keeps the admin HTTP API loopback-only. It does not remove the need for a
+reachable public route (tunnel or public IP) when the camera is on a remote
+cellular network.
 
 The tray menu gives **Open**, **Copy dashboard URL**, **Open data folder** and
 **Quit**, and shows whether the gateway is answering.
