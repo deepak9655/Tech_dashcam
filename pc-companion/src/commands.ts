@@ -55,9 +55,9 @@ export class CommandService {
     return dev.terminalId;
   }
 
-  private resolveHost(explicit?: string): string {
+  private resolveMediaHost(explicit?: string): string {
     if (explicit) return explicit;
-    return this.state.network.publicHost || this.state.network.preferredIp || '127.0.0.1';
+    return this.config.jt1078PublicHost || this.state.network.publicHost || this.state.network.preferredIp || '127.0.0.1';
   }
 
   // ------------------------------------------------------------------
@@ -67,9 +67,9 @@ export class CommandService {
   startStream(opts: StartStreamOptions, terminalId?: string): { terminalId: string; command: string } {
     const id = this.resolveTerminal(terminalId);
     const body = encodeStartRealtimeAV({
-      serverIp: this.resolveHost(opts.serverHost),
-      tcpPort: this.config.jt1078Port,
-      udpPort: this.config.jt1078Port,
+      serverIp: this.resolveMediaHost(opts.serverHost),
+      tcpPort: this.config.jt1078PublicPort,
+      udpPort: this.config.jt1078PublicPort,
       channel: opts.channel,
       dataType: opts.dataType ?? StreamDataType.AV,
       streamType: opts.streamType ?? StreamQuality.Main,
@@ -174,8 +174,8 @@ export class CommandService {
     const id = this.resolveTerminal(terminalId);
     const channel = opts.channel ?? CHANNEL_FRONT;
     const body = encodePlaybackRequest({
-      serverIp: this.resolveHost(opts.serverHost),
-      tcpPort: this.config.jt1078Port,
+      serverIp: this.resolveMediaHost(opts.serverHost),
+      tcpPort: this.config.jt1078PublicPort,
       channel,
       dataType: 1, // playback by time
       streamType: opts.quality === 'sub' ? StreamQuality.Sub : StreamQuality.Main,

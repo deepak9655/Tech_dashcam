@@ -1,0 +1,760 @@
+NO,Command Name,Command,Format,Example,Reply,Note,
+1,查询指定终端参数,Get specified parameters,*getinfo#a*,*getinfo#TCP1*,"*getinfo:TCP1#TCP1:120.78.205.178,7788*","指令描述：
+查询终端指定参数，只支持单个指令
+参数说明：
+a:对应设置参数命令字，例如TCP1,TCP2,TCP3,APN,GMT等","Description:
+Query a parameter of the terminal.Only support single command.
+
+Parameter Description:
+a:Command word.For example,TCP1,TCP2，TCP3，APN,GMT,etc."
+2,查询终端系统信息,Get system info,*getinfo#a*,*getinfo#system*,"*getInfo:system#MChip:GD32E503#BChip:T7 6226#FLASH:4000M#RAM:300M#SWVer:SDK:V1.0.0.111,APP:SC0312#DVRVer：JT1078HW_GH16-T01(2412041545)#GPSVer:CC1167Q#HWVer:hardV1.0.0.113#runT:102400#rebootT:10#temp:30#IMEI:987654321012345#paramVer:EH160001#WCMVer:V23.23.44.32#RTC:24-11-26 00:01:59#gsenS:OK#DEVID:12345678*#power:12500#GMT:+8:00*","指令描述：
+查询终端系统信息
+参数说明：
+a: system 固定参数
+返回参数描述：
+MChip:主控芯片版本
+BChip:SOC芯片版本
+FLASH:flash大小
+RAM:ram大小
+SWVer:软件版本，其中包括app和sdk版本
+DVRVer:dvr软件版本，其中包括app或算法版本
+GPSVer:GPS型号版本
+HWVer:硬件版本
+runT:系统运行时长
+rebootT:重启次数重启次数
+temp:温度
+IMEI：国际移动设备辨别码
+paramVer:参数版本
+WCMVer:通信模组版本
+RTC：系统当前时区时间。格式：年-月-日 时:分:秒
+gsenS: Gsensor状态，枚举OK/FLASE；
+DEVID：终端号
+power: 设备主电源电压(单位:V)
+GMT: 时区","Description:
+Query the system information of the terminal.
+
+Parameter Description:
+a:Command word.
+
+Return parameter description:
+MChip:Main control chip version.
+BChip: SOC Chip Version.
+FLASH: mcu/DVR,Flash capacity.
+RAM:RAM capacity
+SWVer:Software Version include app version and sdk version.
+DVRVer: Dvr Software Version include app version or algorithm version.
+GPSVer:GPS model version.
+HWVer:Hardware version.
+runT: MCU and DVR system runtime.
+rebootT: MCU and DVR reboot times.
+Temp: Temperature 1(MCU),Temperature 2(DVR).
+IMEI：International Mobile Equipment Identity.
+paramVer:Parameter version.
+WCMVer:Communication module version.
+RTC：UTC timestamp,current device time.
+gsenS: Gsensor status.The value can be either ok or false
+DEVID：Terminal number.
+power: Main power supply voltage of the device.(V)
+GMT: Time zone."
+3,查询可设置参数,Get configurable parameter info,*getinfo#a*,*getinfo#param*,"*getinfo:param#GMT:+8:00#APN:apnName,userName,password#Tcp1:127.0.0.1,2451#Tcp2:127.0.0.1,2452#Tcp3:127.0.0.1,2452#overSpeed:120,6#lowV:90#harshA:1,3#harshB:1,4#sharpT:1,5,15,20,6,80#ProNum:+8613000000000,13888888888,0752888888#reint:1,20,20+2,20,20#devid:12345678901#plate:EZ24253#mileage:20#shakeWake:on,300*","指令描述：
+查询可设置参数指令。
+
+参数说明：
+a：param,固定参数
+
+返回参数说明：
+GMT: 时区；
+APN：包括APN名称，用户名，密码。
+Tcp1：第一路的上线地址，ip,port。
+Tcp2：第二路的上线地址。
+Tcp3：第三路的上线地址。
+overSpeed：超速设置信息，参数值包括速度（KM/H）,持续时长
+lowV：低电压报警阀值。参数值包括电压值
+harshA：急加速报警阀值，参数值包括报警使能开关、加速度阀值（m/s²）；
+harshB：急减速报警阀值，参数值包括报警使能开关、加速度阀值（m/s²）；
+sharpT：设备产生急转弯报警参数。
+ProNum：特殊权限号码。 
+reint：设置回传间隔。
+fotaid：运维帐号。
+devid: 设备号 
+plate: 车牌号
+mileage: 里程。
+shakeWake: 震动唤醒","Description:
+Query configurable parameter info.
+
+Parameter Description:
+a:Command word.
+
+Return parameter description:
+GMT: Time zone.
+APN：Apn info include apn name,username and password.
+Tcp1：The first tcp.
+Tcp2: The second tcp.
+Tcp3: The third tcp.
+overSpeed：Overspeed settings info.
+lowV：Low power settings info.
+harshA：Harsh acceleration settings info.
+harshB：Harsh barking settings info.
+sharpT：Sharp turn settings info.
+ProNum：Admin number.
+reint: Upload  interval info.
+fotaid : Fota web account. 
+devid : device id.
+plate：License plate info.
+mileage: Mileage.
+shakeWake: Vibration Wake-up ionfo."
+4,查询终端通信信息,Get gprs info,*getinfo#a*,*getinfo#gprs*,"*getInfo:gprs#WCMType:2G+3G+4G#CSQ:30#operator:860001#ICCID:89860497012170400632#BAND:3.5#IMSI:860001234567890#APN:CMMENT,bsj,123456##online:1,120.78.205.178,7788,online+2,120.78.205.178,7789,online#CREG:1#CGREG:1#pdp:1#onlines:0*","指令描述：
+查询终端通信信息
+
+参数说明：
+a: comm固定参数
+
+返回参数描述：
+WCMType:通信制式，使用+拼接2G、3G、4G、5G。
+CSQ:数值范围（0-31（99表示未知)）
+operator:运营商代码
+ICCID:字符串
+BAND:BAND信息，字符串类型。
+IMSI:SIM卡 IMSI国际移动用户识别码
+APN:字符串，当前使用APN
+online:tcp链路序号，ip,port,在线状态（online/offline）如果有多个服务器地址,使用+号进行拼接。
+CREG:2G网络电话，短信状态,1本地，5表示漫游
+CGREG:数据业务注网状态,1本地，5表示漫游；
+pdp：pdp状态，0=连接，1=未连接，2=只支持电话和短信。
+onlines：总在线状态，0=离线，1=上线。","Description:
+Query gprs info.
+
+Parameter Description:
+a:Command word.
+
+Return parameter description:
+WCMType: Communication standard, using+splicing 2G, 3G, 4G, 5G.
+CSQ:Signal value in range(0-31) and 99=unknown.
+operator:Operator Code
+ICCID:Integrate circuit card identity.
+BAND:BAND info.
+IMSI:International Mobile Subscriber Identity.
+APN:The currently used APN is in string format.
+online:The online status of the device on the business platform.
+CREG:Registration information for GSM (2G) network. 1=local network,5=Roaming network.
+CGREG:Registration information for GPRS (2.5G) network.1=local network,5=Roaming network.
+pdp：Pdp status, 0=connect,1=disconnect,2=only support phone and sms.
+onlines：Online status.0=offline,1=online."
+5,查询终端GNSS信息,Get gnss info,*getinfo#a*,*getinfo#gnss*,"*getInfo:gnss#gnss:A,15,10,BD+GPS#SNR:0.1.2.3.4*","指令描述：
+查询终端定位信息
+
+参数说明：
+a: locate固定参数
+
+返回参数描述：
+GNSS:定位状态（A定位，V不定位）,收星数,参与定位星数,定位系统GPS，BD，GLO，GALI
+SNR: 当前信噪比最高值，展示TOP5，格式X.X.X.X.X；","Description:
+Query gnss info.
+
+Parameter Description:
+a:Command word.
+
+Return parameter description:
+GNSS:Fix status.A = Fix, V=Not fix. The 2nd parameter is visible satellites and the 3th parameter is in use satellites.The 4th parameter is positioning system.
+SNR: Signal to Noise Ratio."
+6,设备自定义展示名和展示值,Get custom info,*getInfo#a*,*getInfo#diyKV*,"*getinfo:diyKV#ioStatus:<SOS:ON><FUEL:ON><ADC1:1123><ADC2:1333><DIN1_L：ON><DIN2_L：ON><DIN1_L：ON><DIN1_H：ON><DIN2_L：ON><DIN3_L：ON><DIN4_L：ON><DIN5_L：ON>#disk:<DiskNo:A><TYPD:HDD>#cameraAS:<CH1,OFF>#other:<K1:V1><K2:V2><FOTA ACCOUNT:AS@qq.com><FOTA ADDRESS:127.0.0.1:4574>#videoRec:<CH1:ON><CH2:ON><CH3:OFF>*","
+返回参数描述：
+diyKV: io状态，可设置。
+描述：
+用于设备自定义展示名和展示值，包括io、disk、摄像头接入状态、视频、其他。各模块传输格式：<页面展示名1:页面展示值1><页面展示名2:页面展示值2>......<页面展示名n:页面展示值n>
+
+参数描述：
+a: diyKV，固定参数。
+
+返回参数描述：
+ioStatus: io状态，可设置。
+disk: 磁盘信息。
+cameraAS：摄像头接入状态，可设置。
+videoRec：录像状态。
+other：其他模块，需上传fota account（参数字fotaid, fota帐号）和fota server（fota上线地址）、里程。","
+Description:
+Query custom information.
+
+Parameter description:
+a: Command word.
+
+"
+7,设置第一路上线地址,Set the first TCP,"*TCP1#a,b*","*TCP1#120.78.205.178,7788*
+*TCP1#y.gpstracktech.com,7788*","*resp:OK#TCP1:120.78.205.178,7788*
+*resp:OK#TCP1:error*","指令描述：
+设置设备上线地址，地址可以是IP或域名，最大支持3路，设置第n路，使用TCPn命令字进行设置。
+参数说明：
+a: IP或域名
+b: 端口","Description:
+Set device's online address,which can be ip or domain.Supports up to 3 links. To set the nth link, use the TCPn command.
+
+Parameter Description:
+a:IP or Domain,
+b:Port."
+8,设置APN,Set APN,*APN#a.b.c*,"*APN#CMNET,bsj,123456*","*resp:OK#APN:CMNET,bsj,123456*
+*resp:OK#APN:error*","指令描述：
+设置SIM卡拨号的APN
+参数说明：
+a: APN名称
+b:用户名
+c:密码","Description:
+Set the APN for SIM card dialing.
+
+Parameter Description:
+a:APN Name,
+b:UserName,
+c:Password."
+9,设置终端号,Set terminal number,*DEVID#a*,*DEVID#14011111111111*,"*resp:OK#DEVID:14011111111111*
+*resp:OK#DEVID:error*","指令描述：
+设置设备上线的标识终端号，不会改变设备sn号
+参数说明：
+a:设备终端号","Description:
+Set the device number used for business platform communication.It will not change the SN number.
+
+Parameter Description:
+a:Terminal number."
+10,设置时区,Set Time Zone,*GMT#a*,*GMT#+8:30*,"*resp:OK#GMT:+8:30*
+*resp:OK#GMT:error*","指令描述：
+设置设备的时区
+参数说明：
+a:允许半时区或者四分之一时区，通过分钟来标识
++表示东时区
+-表示西时区","Description:
+Set the time zone of device.
+
+Parameter Description:
+a:Time zone value.
++ represents the Eastern Time Zone, - represents the Western Time Zone."
+12,设置超速报警阈值,Set overspeed alarm,"*overSpeed#a,b*","*overSpeed#120,3*","*resp:OK#overSpeed:120,3*
+*resp:OK#overSpeed:error*","指令描述：
+设置设备产生超速报警的阈值，以及检测时间
+参数说明：
+a: 速度，单位km/h,设置为0，则表示关闭报警，最大255km/h
+b: 检测时间，单位秒，范围（5-300）","Description:
+Set the overspeed alarm info.
+
+Parameter Description:
+a:Speed ​​threshold in km/h and maximum is 255. When set to 0, disable the overspeed alarm function.
+b: Duration, unit in seconds.(range 5-300s)"
+13,设置低电压报警阈值,Set low power alarm,*lowV#a*,*lowV#10*,"*resp:OK#lowV:10*
+*resp:OK#lowV:error*","指令描述：
+设置设备产生低电压报警的阈值
+参数说明：
+a: 电压值，单位V,最大65.5，设置为0则关闭报警","Description:
+Set the low power alarm info.
+
+Parameter Description:
+a:Voltage value in V and maximum is 65.5. When set to 0, disable the low power alarm function.
+"
+14,设置急加速报警阈值,Set harsh acceleration alarm,*harshA#a *,*harshA#3*,"*resp:OK#harshA:3*
+*resp:OK#harshA:error*","指令描述：
+设置设备产生急加速报警使能和阈值
+参数说明：
+a: 加速度阀值单位m/s，默认3.0，最大值99","Description:
+Set the harsh acceleration alarm info.
+
+Parameter Description:
+a:Acceleration threshold in m/s² and maximum is 99,default value is 3."
+15,设置急减速报警阈值,Set harsh braking alarm,*harshB#a*,*harshB#4*,"*resp:OK#harshB:4*
+*resp:OK#harshB:error*","指令描述：
+设置设备产生急减速报警使能和阈值
+参数说明：
+a:加速度阈值 单位 m/s² 默认值 4 最大值99","Description:
+Set the harsh braking alarm info.
+
+Parameter Description:
+a:Acceleration threshold in m/s² and maximum is 99,default value is 4."
+16,设置急转弯报警阈值,Set harsh turn alarm,"*sharpT#a,b,c,d*","*sharpT#5,15,20,6,80*","*resp:OK#sharpT:5,15,20,6,80*
+*resp:OK#sharpT:error*","指令描述：
+设置设备产生急转弯报警使能和阈值
+参数说明：
+a:加速度阈值 单位 m/s² 默认值 3 最大值99
+b:低速时报警角度 单位° 最大180
+c:低速时报警速度 单位km/h 最大255
+d:高速时报警角度 单位° 最大180
+e:高速时报警速度 单位km/h 最大255","Description:
+Set the sharp turn alarm info.
+
+Parameter Description:
+a:Acceleration threshold in m/s² and maximum is 99,default value is 3.
+b:Alarm angle at low speed. Maxmum=180.
+c:Alarm speed at low speed. Maxmum=255.
+d:Alarm angle at high speed. Maxmum=180.
+e:Alarm speed at high speed. Maxmum=255.
+"
+17,设备重启,Device restart,*restart#*,*restart#*,"*resp:OK#restart*
+*resp:OK#restart:error*","指令描述：
+设备重新启动
+参数说明：
+参数无","Description:
+Restart the device.
+"
+18,恢复出厂设置,Restore factory settings,*restore#*,*restore#*,"*resp:OK#restore*
+*resp:OK#restore:error*","指令描述：
+设备参数恢复出厂设置
+参数说明：
+参数无
+指令描述：
+设备参数恢复出厂设置
+参数说明：
+参数无
+
+不清除项：
+fotaid： fota account  、DEV ID、TCP","Description:
+Set device to restore factory settings.
+"
+19,设置车牌号,Set plate No.,*plate#a*,*plate#EDG124*,"*resp:OK#plate:EDG124*
+*resp:OK#plate:error*","描述：
+设置车牌号。
+
+参数说明：
+a：车牌号","Description:
+Set plate No.
+
+Parameter Description:
+a:Plate No."
+20,设置特权号码,Set admin number,"*ProNum#a,b,c*","*ProNum#+8613000000000,13888888888,0752888888*","*resp:OK#ProNum:+8613000000000,13888888888,0752888888*
+*resp:OK#ProNum:error*","指令描述：
+设置特殊权限号码，只有这些号码能通过短信设置设备参数
+参数说明：
+a:号码1，长度限制20
+b:号码2，长度限制20
+c:号码3，长度限制20
+最多只能设置3个特权号码，参数为空则删除","Description:
+Set admin numbers, only these admin numbers can set device parameters through SMS.Set a maximum of three.
+
+Parameter Description:
+a:The first number.MaxTextLength=20.
+b:The second number.MaxTextLength=20.
+c:The third number.MaxTextLength=20.
+When the parameter is empty, it means deleting the privilege number."
+21,设置回传间隔,set return interval,"*reint#a,b,c*","*reint#1,20,20*
+or
+*reint#1,20,20+2,20,20+3,30,30*","*resp:OK#reint:1,22,20*
+*resp:OK#reint:error*","描述：
+设置0200的回传间隔。
+
+参数说明：
+a：上线链路编号，比如1=第一路ip，最多3路。
+b：acc开，回传间隔，单位S；范围（3-10800）
+c：acc关，回传间隔，单位S；（3-10800）
+当设置为0时,关闭回传","Description:
+Set the upload interval.
+
+Parameter Description:
+a:Tcp No.
+b:Default upload interval in s.Maximum=10800，minimum=3.
+c:Static upload interval in s.Maximum=10800，minimum=3.
+When set to 0: Disables upload data to server."
+22,设置油路开关,Set oil circuit switch,*oilSW#a*,*oilSW#1*,"*resp:OK#oilSW:1*
+","描述：（运维工具不支持设置）
+设置油路开关。
+
+参数描述：
+a：0：关，1:开","Description:(Not supported by tools)
+Set oil circuit switch.
+
+Parameter Description:
+a:Switch.0=OFF,1=ON;"
+24,查询自定义test command参数,Get test command info,*getInfo#a*,*getInfo#TCMD*,"*getinfo:TCMD#<Key1:value1,value2><key2:value3,vlaue4><Light Mode:OFF Light,Mode1, Mode2, Mode3, Mode4>*","描述：
+查询自定义test command参数，用于设备调试功能，通过点击按钮，设置功能对应模式。
+
+参数描述：
+a：TCMD（test command），固定参数。
+
+返回参数描述：
+以<key:value1,value2,......valueN>格式上传，key作为展示标签，value作为按钮展示。
+要求：
+1）设备需返回key下所有的枚举value，用于参数工具展示。","Description:
+Query custom test command parameters for device debugging functionality. 
+
+Parameter Description:
+a: Cammand word.
+
+Return Parameter Description:
+Upload in the format <key:value1,value2,......valueN>, where key is the display label and value is the button display.
+
+"
+25,设置test command值,Set test command info,*TCMD#a*,*TCMD#<Light Mode:OFF Light>*,*resp:Ok#TCMD:<Light Mode:OFF Light>*,"描述：
+TCMD模块，点击按钮进行下发参数值，用于设备调试相应功能。
+
+参数描述：
+a: <key:value>格式","Description:
+Set custom parameter values for debugging device functionality.
+
+ Parameter Description:
+a:<key:value> format."
+26,设置运维id,Set FOTA Account,*fotaid#a*,*fotaid#sg@qq.com*,"*resp:OK#fotaid:sg@qq.com*
+*resp:OK#fotaid:error*
+
+","描述：
+设置运维id
+
+参数描述：
+a：运维平台帐号。输入格式为邮箱（大小写英文字母、数字、@、.组合），长度限制50。","Description:
+Set FOTA Account.
+
+Parameter Description:
+a:Account for FOTA web.Only support email address format.MaxTextLength=50."
+27,里程设置,Set mileage value,*mileage#a*,*mileage#10*,"*resp:Ok#mileage:10*
+or
+*resp:Ok#mileage:error*","描述：
+里程设置
+
+参数描述：
+a：里程，单位:KM，最大2,000,000","Description:
+Mileage Settings
+
+Parameter Description:
+a: Mileage value (unit: km, max: 2,000,000)"
+28,设置震动唤醒,Set  wake on vibration info,"*shakeWake#a,b*","*shakeWake#on,300*","*resp:Ok#shakeWake:on,300*
+or
+*resp:Ok#shakeWake:error*","描述：
+设置震动唤醒
+
+参数描述:
+a：震动唤醒开关，on/off;
+b：震动阈值,单位:mg，取值范围300mg~8000mg。","Description:
+Wake on vibration settings.
+
+Parameter Description:
+a: Switch. Set to 'on', enable vibration wake-up.Set to 'off', disable vibration wake-up.
+b:Vibration threshold in mg,. Maximum=8000,minimum=300.
+"
+"AI参数指令 
+AI Parameter Commands",,,,,,,
+28,查询AI信息,Get AI info,*getinfo#a*,*getinfo#ai*,"*getinfo:ai#aiSup:adas,,dms,dms,dms,#aiPas:<ADAS:FCW,0,0,10,high,10,1+LDW,0,0,10,high,10,1><DMS:Closed Eyes,0,0,10,high,10,1+Phone Call,0,0,10,high,10,1+Smoke,0,0,10,high,10,1>#stvtEnum:high,medium,low#aiSimulateSpeed:60#aiShownSW:off#aiDemoSW:off#aiFileStream:0*","指令描述：
+查询ai报警信息
+
+参数说明：
+a：ai 固定参数。
+
+返回参数描述：
+aiSup: 设置算法能力
+aiPas: 设置报警多参数
+stvtEnum: 灵敏度(sensitivity)英文枚举，多个使用逗号分隔，参数工具列出灵敏度枚举。
+aiSimulateSpeed：报警模拟速度。
+aiShownSW: 算法画框开关。
+aiDemoSW: 算法演示开关
+aiFileStream：ai附件码流类型","Instruction Description:
+Query AI alarm information.
+
+Parameter Explanation:
+a:Command word.
+
+Return Parameter Description:
+aiSup: Configured algorithm capability.
+aiPas: Configured multi-parameter alarms.
+stvtEnum: Sensitivity enumeration.
+aiSimulateSpeed: Simulated alarm trigger speed
+aiShownSW: Algorithm bounding box display switch
+aiDemoSW: Algorithm demonstration mode switch
+aiFileStream：ai附件码流类型"
+29,设置算法能力,Set algorithm capability,"*aiSup#a,b,c,d,e,f*","*aiSup#adas,,dms,dms,dms,*","*resp:OK#aiSup:adas,,dms,dms,dms,*
+*resp:OK#aiSup:error*","描述:
+设置算法能力,通过选择通道号赋予算法能力。
+
+参数说明:
+a,b,c,d,e,f: 通道号(1,2,3,4,5,6), 
+内容: 算法能力，多个能力使用“+”拼接
+
+
+UI设计逻辑：
+adas: 选择通道号（adas只支持对通道一设置）；
+dms：选择通道号（支持CH2~CH6设置，但是只能设置一个，并且与BSD选择需不同）； ","Description:
+Set AI capability.
+
+Parameter description:
+a. b, c, d, e: Channel numbers in (1, 2, 3, 4, 5),
+Content: Al ability, multiple abilities are concatenated using ""+""
+
+UI Design Logic:
+
+adas: Channel selection.
+dms: Channel selection.
+bsd: Channel selection (configurable on channels 4, 5, 6 only)."
+30,设置报警多参数,Set AI event parameters,"*aiPas#a,b,c,d,e,f,g,h*"," *aiPas#<ADAS:FCW,0,0,10,high,10,1+LDW,0,0,10,high,10,1><DMS:Closed Eyes,0,0,10,high,10,1+Phone Call,0,0,10,high,10,1+Smoke,0,0,10,high,10,1>*","*resp:OK#aiPas:<ADAS:FCW,0,0,10,high,10,1+LDW,0,0,10,high,10,1><DMS:Closed Eyes,0,0,10,high,10,1+Phone Call,0,0,10,high,10,1+Smoke,0,0,10,high,10,1>*
+*resp:OK#aiPas:error*","描述:
+同时设置报警算法使能、语音使能、报警最小速度、灵敏度，报警间隔、报警附件上传规则。
+
+参数说明:
+a：外设类型，adas/dms等，用于页面显示报警模块名。
+b：报警名称，设备定义，页面不可更改；
+c：算法使能, 0=关闭，1=打开；
+d：语音使能 0=关闭，1=打开；
+e：报警最小速度，单位：KM/H。
+f：灵敏度，灵敏度英文枚举。
+g：报警间隔，单位：s。最大9999s
+h：报警附件上传规则，1=仅事件，2=图片，3=视频，4=图片+视频。
+
+一个外设类型的b,c,d,e,f,g,h,i组合可多个，使用+拼接。","Description:
+Set AI event parameters
+
+Parameter description:
+a： Peripheral type, adas or dms.
+b： Event type.
+c： Algorithm switch, 0=off, 1=on;
+d： Voice switch,0=off, 1=on;
+e： Minimum alarm speed in km/h。
+f： Sensitivity (English enumeration values)
+g： Alarm interval in s. Maximum=9999.
+h：Alarm attachment upload rules, 1=only flag, 2=image, 3=video, 4=image+video.
+"
+31,还原ADAS出厂设置,Restore ADAS factory settings,*reAdas#*,*reAdas#*,"*resp:OK#reAdas:*
+*resp:OK#reAdas:error*","描述：
+还原ADAS出厂设置","Description:
+Restore ADAS factory settings"
+32,设置报警模拟速度,Set Simulated Speed,*aiSimulateSpeed#a*,*aiSimulateSpeed#60*,"*resp:OK#aiSimulateSpeed:60*
+*resp:OK#aiSimulateSpeed:errro*","描述：
+设置报警模拟速度。
+
+参数说明：
+a：速度，范围0~500, 单位KM/H","
+Description:
+Set the simulated alarm trigger speed.
+
+Parameter Description:
+a: Speed value (range: 0–500, unit: km/h)."
+33,设置算法画框开关,Set algorithm detection frame,"*aiShownSW#a,b,c,d*","*aiShownSW#off,on,off,on*","*resp:OK#aiShownSW:off,on,off,on*
+*resp:OK#aiShownSW:error*","描述：
+设置算法画框开关。
+
+参数说明：
+a：消失点画框的开关, on/off；
+b：车道线画框的开关；
+c：前车画框的开关；
+d：人脸特征画框的开关。","Description:
+Set the algorithm bounding box display switches.
+
+Parameter Description:
+a: Vanishing Point Frame Switch (on/off);
+b: Lane Line Frame Switch (on/off);
+c: Front Vehicle Frame Switch (on/off);
+d: Face Feature Frame Switch (on/off)."
+34,设置算法演示开关,Set AIgorithm Demo,*aiDemoSW#a*,*aiDemoSW#on*,"*resp:OK#aiDemoSW:on*
+*resp:OK#aiDemoSW:error*","描述：
+设置算法演示开关，演示模式即报警容易触发等。
+
+参数说明：
+a：开/关, on/off;","Description:
+Set the algorithm demonstration mode switch. In demonstration mode, alerts are more easily triggered, etc.
+
+Parameter Description:
+a: Turn on/off the demonstration mode."
+35,设置AI附件码流类型,Set attachment stream type,*aiFileStream#a*, *aiFileStream#0*,"*resp:OK#aiFileStream:0*
+*resp:OK#aiFileStream:error*","描述：
+设置AI附件上传的是子码流还是主码流
+
+参数说明:
+a：码流类型, 0=主码流，1=子码流","Description:
+Set attachment stream type.
+
+Parameter Description:
+a: Stream type. 0=main stream. 1=sub stream."
+"视频参数指令
+Video Parameter Commands",,,,,,,
+36,格式化磁盘,Format disk,*fDisk#a*,*fDisk#all*,"*resp:OK#fDisk:50*
+*resp:OK#fDisk:error*","描述：
+格式化磁盘
+
+参数说明：
+a：固定值:all。查询格式化进度使用： *getinfo#fDisk*。
+
+返回参数说明：
+a：格式化进度值，百分比%","Description:
+Format specified disk encoding
+
+Parameter description:
+a: Disk numbers, such as A, B, C"
+37,查询格式化进度,Get disk formatting progress,*getinfo#a*,*getinfo#fDisk*,*getinfo:fDisk#fDisk:50*,"指令描述：
+查询格式化进度。
+
+参数说明：
+a：fDisk固定参数。
+
+
+返回参数说明：
+fDisk: 进度百分比，单位: %。","Description:
+Query disk formatting progress.
+
+Parameter Description:
+a:Command word.
+
+Return parameter description:
+fDisk:Disk formatting progress, in%."
+38,设置各通道号视频参数,Set Video parameters,"*videoP#a,b,c*","*videoP#CH1,128,512*
+or
+*videoP#CH1,128,512+CH2,128,512*","*resp:OK#videoP:CH1,128(128,215,514),512(512,1024,2048,3096,4096)*
+*resp:Ok#videoP:error*","描述：
+设置通道视频参数，包括码率。
+
+参数说明：
+a：通道号（最大6路）, 字符串。
+
+b：标清(SD)码率。*getInfo#param*查询时候，使用括号携带支持的码率，比如128(128,215,514)，括号外128是当前码率，括号里面是支持的码率枚举，单位kbps。
+
+c：高清(HD)码率。*getInfo#video*查询时候，使用括号携带支持的码率，比如512(512,1024,4096)，括号外512是当前码率，括号里面是支持的码率枚举，单位kbps。","Description:
+Set video parameters
+
+Parameter description:
+a： Channel No.
+b： Data rate (SD) in kbps.
+c： Data rate (HD) in kbps."
+40,查询video信息,Get video info,*getinfo#a*,*getinfo#video*,"*getinfo:video#videoP:CH1,128(128,215,514),512(512,1024,4096)+CH2,128(128,256,512),512(512,1024,4096)#chnNum:4,6#vEncode:H265#osdDate:DDMMYY#osdSU:KM/H#camSup:720P(720P,1080P)#audioIn:0#auidoOut:6,7#sdt:30*","指令描述：
+查询视频信息
+
+参数说明：
+a：video 固定参数。
+
+返回参数描述：
+videoP：各通道的视频参数，码率（返回支持码率值的枚举）。
+chnNum: 总通道数
+vEncode: 视频编码格式。
+osdDate: 水印日期格式。
+osdSU: 水印速度单位。
+camSup: 接入摄像头分辨率能力。
+audioIn: 音频采集开关设置。
+audioOut: 音频音量设置。
+sdt: 延迟录像停止。","Description:
+Query video information.
+
+Parameter description:
+a: Command word.
+
+Return parameter description:
+videoP：Video parameter setting info.
+chnNum: Number of cameras.
+vEncode: video encode format.
+osdDate:Watermark timestamp Format.
+osdSU: Watermark speed unit.
+camSup: Supported camera resolutions (for connected cameras).
+audioIn: Audio input switch setting
+audioOut: Audio output volume setting
+sdt: Delayed recording stop"
+41,设置总通道数,Set the number of cameras,"*chnNum#a,b*","*chnNum#2,6*","*resp:OK#chnNum:2,6*
+*resp:OK#chnNum:error*","描述：
+设置总通道数。
+
+参数说明：
+a：通道个数，1-6。
+b：设备最大可支持通道数。","Description:
+Set the number of cameras.
+
+Parameter description:
+a：The number of cameras in range(1-6).
+b: Maximum number of channels supported by the device (read-only, for reference)"
+42,设置视频编码格式,Set Video encode type,*vEncode#a*,*vEncode#H265*,"*resp:OK#vEncode:H265*
+*resp:Ok#vEncode:error*","描述：
+设置通道视频编码类型
+
+参数说明：
+a：H264 or H265
+
+设置该项属性设备会自动重启","Description:
+Set Channel Video Encoding Type.
+
+Parameter description:
+a: H264 or H265
+
+To apply this parameter, a manual device restart is required."
+43,水印日期格式,set date osd,*osdDate#a*,*osdDate#DDMMYY*,"*resp:OK#osdDate:DDMMYY*
+*resp:Ok#osdDate:error*","描述：
+水印日期格式
+
+参数说明：
+a：DDMMYY/MMDDYY/YYMMDD","Description:
+Set Watermark Timestamp Format.
+
+Parameter description:
+a.Date format. DDMMYY/MMDDYY/YYMMDD"
+44,水印速度单位,set osd speed unit,*osdSU#a*,*osdSU#MP/H*,"*resp:OK#osdSU:KM/H*
+*resp:Ok#osdSU:error*","描述：
+水印速度单位
+
+参数说明：
+a：KM/H  or MP/H  仅支持大写，不支持小写","Description:
+Set Watermark Speed Unit.
+
+Parameter description:
+a：Speed unit. KM/H  or MP/H ,uppercase only."
+45,接入摄像头分辨率能力设置,Set the camera support ability,*camSup#a*,*camSup#720P*,"*resp:OK#camSup:720P(720P,1080P)*
+*resp:OK#camSup:error*","描述：
+接入摄像头分辨率能力设置
+
+参数说明：
+a：通道3-6支持接入的分辨率。*getInfo#video*查询时候，使用括号携带支持的分辨率枚举，比如720P(720P,1080P)，括号外720P是当前分辨率，括号里面是支持的分辨率枚举。
+
+备注：通道1-2固定UI显示1080P，通道3-6可以下拉选择","Description:
+Camera Resolution Configuration.
+
+Parameter Explanation:
+a: Supported resolutions for channels 3-6.
+"
+46,音频采集设置,Set audio collection,*audioIn#a*,*audioIn#1*,"*resp:OK#audioIn:1*
+*resp:Ok#audioIn:error*","描述：
+音频采集开关设置
+
+参数说明：
+a：音频采集开关。0=关，1=开
+
+","Description:
+Audio Collection settings.
+
+Parameter description:
+a: Audio Collection switch. 0=OFF,1=ON.
+"
+47,语音播报音量设置,Set audio broadcast,"*audioOut#a,b*","*audioOut#0,8*","*resp:OK#audioOut:0,8*
+*resp:Ok#audioOut:error*","描述：
+音频输出音量设置
+
+参数说明：
+a：主动安全播报音量。范围0-8
+b：对讲播报音量。范围0-8
+
+音量值0表示关闭，值越大音量越大
+","
+Description:
+Set the volume for audio broadcast.
+
+Parameter description:
+a: Active safety audio broadcast volume.Minimum=0,maximum=8.
+b:Intercom volume. Minimum=0,maximum=8."
+48,获取摄像头图片,Get camera images,*cameraPic#a*,*cameraPic#1*,"*resp:OK#cameraPic:1,11024,123456,SGVsbG8gV29ybGQ=*","描述：
+获取设备单个摄像头的图片信息，查看安装角度。
+
+参数说明:
+a：摄像头通道号
+
+返回参数描述：
+a：摄像头通道号
+b：d参数的buffer长度
+c：d参数的buffer的crc值
+d：图片数据转义后，buffer通过utf-8解码后的字符串。
+
+参数工具接收到数据，获取d数据转换成buffer数组，校验长度和crc16是否等于b和c参数，然后将buffer进行反转义得到图片数据，反转义规则如下：
+0x08 0x01 -> 0x08；
+0x08 0x02 -> 0x23；
+0x08 0x03 -> 0x2A；
+比如：d的buffer数组是：0x08 0x01 0x27 0x08 0x02, 通过反转义得到0x08 0x27 0x23。","Description:
+Retrieve image information from a single camera on the device to verify installation angle.
+
+Parameter Description:
+a: Camera channel number
+
+Return Parameter Description:
+a: Camera channel number
+b: Buffer length of parameter d
+c: CRC16 value of parameter d's buffer
+d: String obtained by UTF-8 decoding of the escaped image data buffer.
+
+"
+49,设置延迟录像停止,Set delay to stop recording,*sdt#a*,*sdt#30*,"*resp:OK#sdt:30*
+*resp:OK#sdt:error#*","描述：
+设置车辆熄火后，延迟多久停止录像。
+
+参数说明：
+a：延迟时间，范围60~65535，单位:秒","Description:
+Set the delay time for stopping recording after the vehicle is turned off.
+
+Parameter Description:
+a: Delay time, range 60~65535, unit: seconds"

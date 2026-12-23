@@ -5,8 +5,17 @@ import { binDir, defaultDataDir } from './desktop/runtime';
 
 export interface GatewayConfig {
   httpPort: number;
+  /** Keep admin HTTP loopback-only and disable LAN discovery for 4G headless installs. */
+  serverMode: boolean;
+  httpHost: string;
   jt808Port: number;
   jt1078Port: number;
+  /** Reserved/public tunnel mapping for device-initiated 808 TCP. */
+  jt808PublicHost: string;
+  jt808PublicPort: number;
+  /** Optional second public tunnel mapping for the camera's video socket. */
+  jt1078PublicHost: string;
+  jt1078PublicPort: number;
   mediaHttpPort: number;
   rtspPort: number;
   webrtcPort: number;
@@ -49,10 +58,17 @@ export function loadConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfi
   // Packaged installs read/write under %PROGRAMDATA%, source runs under ./data.
   const dataDir = defaultDataDir();
   const isWin = os.platform() === 'win32';
+  const serverMode = bool('FLEETCAM_SERVER_MODE', false);
   const base: GatewayConfig = {
     httpPort: num('HTTP_PORT', 3000),
+    serverMode,
+    httpHost: process.env.HTTP_HOST || (serverMode ? '127.0.0.1' : '0.0.0.0'),
     jt808Port: num('JT808_PORT', 7808),
     jt1078Port: num('JT1078_PORT', 7107),
+    jt808PublicHost: process.env.JT808_PUBLIC_HOST || '',
+    jt808PublicPort: num('JT808_PUBLIC_PORT', num('JT808_PORT', 7808)),
+    jt1078PublicHost: process.env.JT1078_PUBLIC_HOST || '',
+    jt1078PublicPort: num('JT1078_PUBLIC_PORT', num('JT1078_PORT', 7107)),
     mediaHttpPort: 9997,
     rtspPort: num('RTSP_PORT', 8554),
     webrtcPort: num('WEBRTC_PORT', 8889),
@@ -66,7 +82,8 @@ export function loadConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfi
     mediamtxPath:
       process.env.MEDIAMTX_PATH || path.join(binDir(), isWin ? 'mediamtx.exe' : 'mediamtx'),
     ffmpegPath: process.env.FFMPEG_PATH || (isWin ? path.join(binDir(), 'ffmpeg.exe') : 'ffmpeg'),
-    advertise: bool('MDNS_ADVERTISE', true),
+    // 4G/headless installs do not use LAN discovery; device onboarding is by TCP endpoint/SMS.
+    advertise: bool('MDNS_ADVERTISE', !serverMode),
     tunnelMode: (process.env.TUNNEL_MODE as GatewayConfig['tunnelMode']) || 'none',
     tunnelCommand: process.env.TUNNEL_COMMAND || '',
     mediaPassThrough: bool('MEDIA_PASSTHROUGH', false),

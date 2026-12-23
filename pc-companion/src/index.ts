@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +32,18 @@ import {
 
 const log = new Logger('main');
 
+// `--server` is the one-PC, always-on deployment mode: no native window/tray,
+// no LAN/mDNS discovery, and the admin HTTP surface is loopback-only. The
+// JT/T listeners remain bound on all interfaces so cameras can connect via a
+// direct public route or an installed TCP tunnel.
+if (process.argv.includes('--server')) {
+  process.env.FLEETCAM_SERVER_MODE = '1';
+  process.env.FLEETCAM_NO_WINDOW = '1';
+  process.env.FLEETCAM_NO_TRAY = '1';
+  process.env.FLEETCAM_NO_BROWSER = '1';
+  process.env.FLEETCAM_KEEP_RUNNING = '1';
+}
+
 /** Works both under tsx (src/) and compiled (dist/) so public/ is always found. */
 function resolvePublicDir(): string {
   const candidates = [
@@ -46,6 +58,11 @@ function resolvePublicDir(): string {
 }
 
 async function main(): Promise<void> {
+  // Packaged server settings live with the persistent gateway data, not beside
+  // Program Files and not in a launcher's unpredictable working directory.
+  // This lets an operator configure a tunnel once and have it survive upgrades.
+  if (!IS_PACKAGED) dotenv.config();
+  dotenv.config({ path: path.join(defaultDataDir(), 'gateway.env') });
   const config = loadConfig();
 
   // A packaged app has no console, so the log file is the only record of what
@@ -121,7 +138,7 @@ async function main(): Promise<void> {
   // take the next free port and say so.
   const bind = await bindWithFallback(server, {
     preferred: config.httpPort,
-    host: '0.0.0.0',
+    host: config.httpHost,
     onSkip: (port, owner) => {
       // Only report a genuine fallback here. When another FleetCam holds the
       // port the outcome is "activate it", not "try the next one", and logging

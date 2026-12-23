@@ -135,6 +135,9 @@ async function main(): Promise<void> {
   // Must be self-contained: a runtime-sized binary, not a launcher stub.
   check('binary is self-contained (>30 MB)', sizeMb > 30, `(got ${sizeMb.toFixed(1)} MB)`);
   check('dashboard assets shipped beside the exe', fs.existsSync(path.join(dir, 'public', 'index.html')));
+  check('4G server runbook shipped with the artifact', fs.existsSync(path.join(dir, 'docs', '4g-onsite-server.md')));
+  check('vendor SMS command CSV shipped unchanged', fs.existsSync(path.join(dir, 'docs', 'vendor', 'EH15-sms-command-catalog.csv')));
+  check('persistent gateway.env template shipped', fs.existsSync(path.join(dir, 'gateway.env.example')));
   check('bin/ folder created for the media engine', fs.existsSync(path.join(dir, 'bin')));
 
   // The native window runtime must actually be present in the shipped tree.

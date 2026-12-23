@@ -236,7 +236,8 @@ test('installer: autostart is opt-in, never default', () => {
   const nsi = fs.readFileSync(path.join(pkgRoot, 'installer', 'fleetcam.nsi'), 'utf8');
   // A gateway that starts on every login before it is configured is a surprise;
   // it must be a checked-by-hand component.
-  assert.match(nsi, /Section \/o "Start FleetCam when I sign in"/);
+  assert.match(nsi, /Section \/o "Start headless gateway when I sign in"/);
+  assert.match(nsi, /--server/);
   const mainSection = nsi.slice(nsi.indexOf('Section "!${APP_NAME} (required)"'), nsi.indexOf('Section /o'));
   assert.match(mainSection, /DeleteRegValue HKCU .*Run.* "FleetCam"/);
 });
@@ -361,6 +362,13 @@ test('shell: prefers launcher.exe on Windows, for the loopback exemption', () =>
   assert.ok(match, 'win32 binary preference list not found');
   const first = match![1]!.split(',')[0]!.trim().replace(/^'|'$/g, '');
   assert.equal(first, 'launcher.exe');
+});
+
+test('installer: installs the offline 4G deployment guide and vendor CSV', () => {
+  const nsi = fs.readFileSync(path.join(pkgRoot, 'installer', 'fleetcam.nsi'), 'utf8');
+  assert.ok(nsi.includes('File /r "${STAGE_DIR}\\docs\\*.*"'));
+  assert.ok(nsi.includes('File /oname=gateway.env.example'));
+  assert.ok(nsi.includes('RMDir /r "$INSTDIR\\docs"'));
 });
 
 test('installer: ships the webview binaries beside the exe', () => {
